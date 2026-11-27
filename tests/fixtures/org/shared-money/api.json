@@ -1,0 +1,14 @@
+{
+  "symbols": [
+    {
+      "kind": "function",
+      "name": "formatMoney",
+      "signature": "formatMoney(amount: number, currency: string): string"
+    },
+    {
+      "kind": "function",
+      "name": "parseMoney",
+      "signature": "parseMoney(text: string): Money"
+    }
+  ]
+}
