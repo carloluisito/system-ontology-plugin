@@ -1,0 +1,4 @@
+[
+  { "id": "orders", "handle": "@your-org/orders", "members": ["alice"] },
+  { "id": "billing", "handle": "@your-org/billing", "members": ["bob"] }
+]

@@ -1,0 +1,8 @@
+{
+  "canonicalHomes": [
+    { "concept": "money", "paths": ["**/money/**"], "repo": "shared-money", "repoPath": "src/" }
+  ],
+  "duplication": [
+    { "library": "shared-money", "symbols": ["formatMoney", "parseMoney"] }
+  ]
+}

@@ -46,12 +46,7 @@ export function runCli(args, { cwd, env, input } = {}) {
 
 const fixtureOrg = join(here, 'fixtures', 'org');
 const FIXTURE_REPOS = ['orders-svc', 'billing-svc', 'notify-svc', 'shared-money'];
-const FIXTURE_TEAMS = [
-  { id: 'orders', handle: '@acme/orders', members: ['olivia'] },
-  { id: 'billing', handle: '@acme/billing', members: ['bob'] },
-  { id: 'notify', handle: '@acme/notify', members: ['nina'] },
-  { id: 'platform', handle: '@acme/platform', members: ['pat'] },
-];
+const fixtureMap = join(fixtureOrg, "system-map");
 
 export function fixtureManifests() {
   const out = {};
@@ -75,9 +70,9 @@ export function buildFixtureSnapshot(options = {}) {
     generatedAt: options.generatedAt ?? '2026-11-27T00:00:00.000Z',
     repos: manifests,
     consumerIndex: buildConsumerIndex(manifests),
-    teams: options.teams ?? structuredClone(FIXTURE_TEAMS),
-    glossary: options.glossary ?? { concepts: [] },
-    rules: options.rules ?? {},
+    teams: options.teams ?? readJson(join(fixtureMap, "teams.json")),
+    glossary: options.glossary ?? readJson(join(fixtureMap, "glossary.json")),
+    rules: options.rules ?? readJson(join(fixtureMap, "rules", "default.json")),
     fetchErrors: options.fetchErrors ?? [],
   };
 }

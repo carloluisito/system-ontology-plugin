@@ -1,0 +1,10 @@
+{
+  "concepts": [
+    {
+      "id": "money",
+      "definition": "An amount with a currency; always formatted and parsed through the shared money library.",
+      "aliases": ["currency", "amount", "price"],
+      "home": { "repo": "shared-money", "path": "src/" }
+    }
+  ]
+}

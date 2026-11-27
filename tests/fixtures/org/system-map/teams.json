@@ -1,0 +1,6 @@
+[
+  { "id": "orders", "handle": "@acme/orders", "members": ["olivia"] },
+  { "id": "billing", "handle": "@acme/billing", "members": ["bob"] },
+  { "id": "notify", "handle": "@acme/notify", "members": ["nina"] },
+  { "id": "platform", "handle": "@acme/platform", "members": ["pat"] }
+]

@@ -1,0 +1,14 @@
+[
+  {
+    "id": "orders-svc",
+    "url": "https://github.com/your-org/orders-svc.git",
+    "host": "github",
+    "defaultBranch": "main"
+  },
+  {
+    "id": "billing-svc",
+    "url": "https://gitlab.com/your-group/billing-svc.git",
+    "host": "gitlab",
+    "defaultBranch": "main"
+  }
+]

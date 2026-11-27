@@ -1,0 +1,20 @@
+# Required CI/CD variables: GITLAB_TOKEN (masked; group access token with read_api and read_repository).
+# Required project setting: Settings > CI/CD > Job token permissions > "Allow Git push requests to the repository".
+aggregate:
+  image: node:20
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "trigger"
+    - if: $CI_PIPELINE_SOURCE == "web"
+  resource_group: aggregate
+  script:
+    - git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/claude-plugins claude-plugins
+    - node claude-plugins/plugins/system-ontology/bin/ontology.mjs aggregate --map . --write
+    - git config user.name "system-ontology[bot]"
+    - git config user.email "system-ontology@users.noreply.gitlab.com"
+    - git add snapshot.json
+    - |
+      git diff --cached --quiet || {
+        git commit -m "chore: update snapshot" &&
+        git push "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" "HEAD:${CI_DEFAULT_BRANCH}"
+      }

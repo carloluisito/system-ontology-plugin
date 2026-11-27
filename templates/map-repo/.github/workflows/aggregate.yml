@@ -1,0 +1,40 @@
+name: aggregate
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  repository_dispatch:
+    types: [ontology-manifest-changed]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aggregate
+  cancel-in-progress: false
+
+jobs:
+  aggregate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Fetch system-ontology plugin
+        run: git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/claude-plugins claude-plugins
+
+      - name: Aggregate manifests
+        env:
+          GITHUB_TOKEN: ${{ secrets.ONTOLOGY_READ_TOKEN }}
+        run: node claude-plugins/plugins/system-ontology/bin/ontology.mjs aggregate --map . --write
+
+      - name: Commit snapshot
+        run: |
+          git config user.name "system-ontology[bot]"
+          git config user.email "system-ontology@users.noreply.github.com"
+          git add snapshot.json
+          git diff --cached --quiet || { git commit -m "chore: update snapshot" && git push; }

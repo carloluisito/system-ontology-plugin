@@ -1,0 +1,6 @@
+[
+  { "id": "orders-svc", "url": "https://github.com/acme/orders-svc.git", "host": "github" },
+  { "id": "billing-svc", "url": "https://github.com/acme/billing-svc.git", "host": "github" },
+  { "id": "notify-svc", "url": "https://github.com/acme/notify-svc.git", "host": "github" },
+  { "id": "shared-money", "url": "https://github.com/acme/shared-money.git", "host": "github" }
+]
