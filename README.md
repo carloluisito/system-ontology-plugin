@@ -199,7 +199,7 @@ The plugin never breaks a session: the hook and the MCP server turn any internal
 | Situation | What happens |
 | --- | --- |
 | No `.ontology/config.json` | The repo is ignored. Skills and the MCP server say it is not configured. |
-| Invalid `config.json` | A warning at session start; the guard allows. |
+| Invalid `config.json` | A warning at session start; the guard allows with a one-line message naming the config error. |
 | No map cached yet | The guard allows with "no cached system map; edit not checked". Run `sync` or `/system-ontology:init`. |
 | Map unreachable | Session start warns and the cached snapshot is used. With no cache, nothing is checked. |
 | Stale map | Older than `staleDays` (default 7). Every answer states the snapshot's commit and age, and guard messages carry a staleness note. Facts are still used, but treat them as possibly out of date. |

@@ -213,6 +213,14 @@ test('missing cache gives a systemMessage', () => {
   assert.deepEqual(out, { systemMessage: 'system-ontology: no cached system map; edit not checked. Run /system-ontology:init or check .ontology/config.json' });
 });
 
+test('an invalid config.json is named in the message instead of a missing map', () => {
+  const { repoRoot } = makeSyncedRepo('orders-svc');
+  writeFileSync(join(repoRoot, '.ontology', 'config.json'), JSON.stringify({ repoId: 'orders-svc' }));
+  const { out } = guard(repoRoot, 'Write', { file_path: join(repoRoot, 'src', 'a.ts'), content: 'x' });
+  assert.match(out.systemMessage, /^system-ontology: \.ontology\/config\.json is invalid: .+; edit not checked$/);
+  assert.ok(!out.systemMessage.includes('no cached system map'));
+});
+
 test('malformed snapshot.json is treated as a missing map', () => {
   const { repoRoot } = makeSyncedRepo('orders-svc');
   const dir = mapCacheDir(readJson(join(repoRoot, '.ontology', 'config.json')).mapUrl);
