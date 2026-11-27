@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { loadContext, mapCacheDir, syncMap } from '../lib/cache.mjs';
 import { loadRepoConfig } from '../lib/config.mjs';
 import { run } from '../lib/cli.mjs';
 import { readJson, stableJson } from '../lib/json.mjs';
-import { buildFixtureSnapshot, makeRepo, runCli, tmpDir } from './helpers.mjs';
+import { buildFixtureSnapshot, makeRepo, pluginRoot, runCli, tmpDir } from './helpers.mjs';
 
 const NOW = Date.parse('2026-11-28T00:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -54,9 +54,10 @@ test('mapCacheDir is a stable 16-char hash under the data dir', () => {
 });
 
 test('loadRepoConfig defaults staleDays, returns null when absent, throws when invalid', () => {
-  const dir = workRepo('u', { config: { mapUrl: 'u', repoId: 'r' } });
-  assert.deepEqual(loadRepoConfig(dir), { mapUrl: 'u', repoId: 'r', staleDays: 7 });
-  writeFileSync(join(dir, '.ontology', 'config.json'), JSON.stringify({ mapUrl: 'u', repoId: 'r', staleDays: 3 }));
+  const url = 'https://example.com/m.git';
+  const dir = workRepo(url, { config: { mapUrl: url, repoId: 'r' } });
+  assert.deepEqual(loadRepoConfig(dir), { mapUrl: url, repoId: 'r', staleDays: 7 });
+  writeFileSync(join(dir, '.ontology', 'config.json'), JSON.stringify({ mapUrl: url, repoId: 'r', staleDays: 3 }));
   assert.equal(loadRepoConfig(dir).staleDays, 3);
   writeFileSync(join(dir, '.ontology', 'config.json'), JSON.stringify({ mapUrl: 'u' }));
   assert.throws(() => loadRepoConfig(dir), /config\.json is invalid.*repoId/);
@@ -338,4 +339,129 @@ test('sync without config exits 2; run() accepts injected stdin for --hook', asy
   const code = await run(['sync', '--hook'], { stdin: '{"cwd":"' + tmpDir('so-nogit-').replace(/\\/g, '/') + '"}', stdout: { write: (s) => (out += s) }, stderr: { write() {} } });
   assert.equal(code, 0);
   assert.equal(out, '');
+});
+
+test('a leftover index.lock in the cache is healed by recloning', () => {
+  const { map, dataDirFn } = setup();
+  const first = syncMap(map, { dataDirFn });
+  writeFileSync(join(first.dir, '.git', 'index.lock'), '');
+  const next = commitSnapshot(map, buildFixtureSnapshot({ generatedAt: iso(0) }), 'refresh');
+  const r = syncMap(map, { dataDirFn });
+  assert.equal(r.ok, true, r.warning);
+  assert.equal(r.commit, next);
+  assert.equal(existsSync(join(r.dir, '.git', 'index.lock')), false);
+});
+
+test('a live sync lock makes syncMap skip quietly; a stale one is broken', () => {
+  const { map, dataDirFn } = setup();
+  const first = syncMap(map, { dataDirFn });
+  const lock = `${first.dir}.lock`;
+  mkdirSync(lock);
+  const skipped = syncMap(map, { dataDirFn });
+  assert.equal(skipped.ok, true);
+  assert.equal(skipped.skipped, true);
+  assert.equal(skipped.warning, undefined);
+  assert.equal(skipped.commit, first.commit);
+
+  const old = new Date(Date.now() - 120000);
+  utimesSync(lock, old, old);
+  const r = syncMap(map, { dataDirFn });
+  assert.equal(r.ok, true);
+  assert.equal(r.skipped, undefined);
+  assert.equal(existsSync(lock), false);
+});
+
+function runAsync(args, { cwd, data, input }) {
+  return new Promise((resolveRun) => {
+    const child = spawn(process.execPath, [join(pluginRoot, 'bin', 'ontology.mjs'), ...args], { cwd, env: { ...process.env, CLAUDE_PLUGIN_DATA: data } });
+    let stdout = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.on('close', (code) => resolveRun({ code, stdout }));
+    child.stdin.end(input);
+  });
+}
+
+test('concurrent syncs never report the map as unreachable', async () => {
+  for (const warm of [true, false]) {
+    const { map, data } = setup();
+    const work = workRepo(map);
+    const input = JSON.stringify({ cwd: work });
+    if (warm) assert.equal(cli(['sync', '--hook'], { cwd: work, data, input }).code, 0);
+    const results = await Promise.all([1, 2, 3].map(() => runAsync(['sync', '--hook'], { cwd: work, data, input })));
+    for (const r of results) {
+      assert.equal(r.code, 0);
+      assert.doesNotMatch(r.stdout, /unreachable|sync failed|sync error/, `warm=${warm}: ${r.stdout}`);
+      if (warm) assert.equal(r.stdout, '');
+    }
+  }
+});
+
+test('transports that run commands are rejected quickly', () => {
+  const { dataDirFn } = setup();
+  for (const url of ['ext::sh -c "echo pwned"', 'fd::17/foo']) {
+    const started = Date.now();
+    const r = syncMap(url, { dataDirFn, timeoutMs: 5000 });
+    assert.equal(r.ok, false, url);
+    assert.match(r.warning, /not allowed/, url);
+    assert.ok(Date.now() - started < 2500, `${url} took ${Date.now() - started}ms`);
+  }
+});
+
+test('a hanging remote is cut off at the deadline', () => {
+  const { dataDirFn } = setup();
+  const started = Date.now();
+  const r = syncMap('http://10.255.255.1/x.git', { dataDirFn, timeoutMs: 2000 });
+  assert.equal(r.ok, false);
+  assert.ok(Date.now() - started < 3500, `took ${Date.now() - started}ms`);
+});
+
+test('failure warning names the first git error line, not the trailing hint', () => {
+  const { map, dataDirFn } = setup();
+  assert.equal(syncMap(map, { dataDirFn }).ok, true);
+  rmSync(map, { recursive: true, force: true });
+  const r = syncMap(map, { dataDirFn, timeoutMs: 2000 });
+  assert.match(r.warning, /^could not fetch map: fatal: .*(does not appear to be a git repository|does not exist)/);
+  assert.equal(r.unreachable, true);
+});
+
+test('sync --hook says "sync failed" rather than "unreachable" for non-network failures', () => {
+  const work = workRepo('ext::sh -c true');
+  const r = cli(['sync', '--hook'], { cwd: work, data: tmpDir('so-data-'), input: JSON.stringify({ cwd: work }) });
+  assert.equal(r.code, 0);
+  assert.match(JSON.parse(r.stdout).systemMessage, /map sync failed.*not allowed/);
+});
+
+test('syncMap sweeps leftover tmp and old directories', () => {
+  const { map, dataDirFn } = setup();
+  const dir = mapCacheDir(map, { dataDirFn });
+  mkdirSync(dirname(dir), { recursive: true });
+  for (const suffix of ['.tmp-1', '.old-2']) mkdirSync(`${dir}${suffix}`);
+  const unrelated = join(dirname(dir), 'keep-me');
+  mkdirSync(unrelated);
+  assert.equal(syncMap(map, { dataDirFn }).ok, true);
+  assert.equal(existsSync(`${dir}.tmp-1`), false);
+  assert.equal(existsSync(`${dir}.old-2`), false);
+  assert.equal(existsSync(unrelated), true);
+});
+
+test('map commit is read from packed refs too', () => {
+  const { map, dataDirFn } = setup();
+  const work = workRepo(map);
+  const { dir, commit } = syncMap(map, { dataDirFn });
+  git(dir, ['pack-refs', '--all']);
+  assert.equal(loadContext(work, { dataDirFn, now: () => NOW }).mapCommit, commit);
+});
+
+test('relative local mapUrl resolves against the repo root, remote urls are untouched', () => {
+  const { map } = setup();
+  const work = workRepo(map);
+  const write = (mapUrl) => writeFileSync(join(work, '.ontology', 'config.json'), JSON.stringify({ mapUrl, repoId: 'r' }));
+  write(relative(work, map));
+  assert.equal(loadRepoConfig(work).mapUrl, resolve(map));
+  for (const url of ['https://example.com/m.git', 'git@example.com:org/m.git', 'ssh://git@example.com/m.git']) {
+    write(url);
+    assert.equal(loadRepoConfig(work).mapUrl, url);
+  }
+  write('   ');
+  assert.throws(() => loadRepoConfig(work), /mapUrl must not be empty/);
 });
