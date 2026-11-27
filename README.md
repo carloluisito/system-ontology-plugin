@@ -159,6 +159,7 @@ A blocked contract edit never reaches disk, so the guard saves the proposed text
 - **Map config comes from the base.** The gate reads `.ontology/config.json` at the base ref and fails if the PR changes it, so a PR cannot point the gate at a map that approves everything. A map URL change needs its own PR.
 - **Inactive without a base config.** If the base has no `.ontology/config.json`, the gate passes with a "gate inactive" row, so the PR that adds the gate does not need an admin merge. That PR is not gated.
 - **Approvers.** Approvals come from the host API. The PR author's own approval does not count. A consuming repo with no owning team in `teams.json` fails.
+- **Host.** `ci` and `plan-exec --mode issue` take the host from the repo's `repos.json` entry. Without one, the host is inferred only from `github.com` and `gitlab.*` URLs; GitHub Enterprise and self-hosted GitLab need a `repos.json` entry (or `ci --host`).
 - **Re-running.** GitHub re-runs on reviews, labels and description edits. GitLab does not start a pipeline on approval; retry the `ontology-gate` job.
 - **Forks.** Fork PRs get no secrets, so a team without `members` in `teams.json` fails closed. List members to let fork PRs be approved.
 

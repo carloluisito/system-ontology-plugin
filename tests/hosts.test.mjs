@@ -412,3 +412,19 @@ test('plain git clone disables credential prompts', async () => {
   assert.equal(calls[0].env.GIT_TERMINAL_PROMPT, '0');
   assert.equal(calls[0].env.GCM_INTERACTIVE, 'never');
 });
+
+test('repoEntryFor prefers the declared host and infers only github.com and gitlab.* from a url', async () => {
+  const { repoEntryFor, inferHostFromUrl } = await import('../lib/hosts/index.mjs');
+  const snapshot = {
+    repoHosts: { declared: { host: 'github', url: 'https://ghe.example.com/acme/declared.git' } },
+    repos: { old: { repo: { url: 'git@gitlab.example.com:acme/old.git' } }, ghe: { repo: { url: 'https://github.example.com/acme/ghe.git' } } },
+  };
+  assert.deepEqual(repoEntryFor(snapshot, 'declared'), { id: 'declared', host: 'github', url: 'https://ghe.example.com/acme/declared.git' });
+  assert.deepEqual(repoEntryFor(snapshot, 'old'), { id: 'old', url: 'git@gitlab.example.com:acme/old.git', host: 'gitlab' });
+  assert.equal(repoEntryFor(snapshot, 'ghe').host, null, 'a GitHub Enterprise url is not guessed');
+  assert.equal(repoEntryFor(snapshot, 'missing'), null);
+  assert.equal(repoEntryFor(snapshot, 'missing', { url: 'https://github.com/acme/x.git' }).host, 'github');
+  assert.equal(inferHostFromUrl('https://github.com/acme/x'), 'github');
+  assert.equal(inferHostFromUrl('https://mygithub.com/acme/x'), null);
+  assert.equal(inferHostFromUrl('/local/path'), null);
+});
