@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "config.schema.json",
+  "title": "System ontology local config",
+  "type": "object",
+  "properties": {
+    "mapUrl": {
+      "type": "string"
+    },
+    "repoId": {
+      "type": "string"
+    },
+    "staleDays": {
+      "type": "integer"
+    }
+  },
+  "required": [
+    "mapUrl",
+    "repoId"
+  ],
+  "additionalProperties": false
+}

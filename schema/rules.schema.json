@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "rules.schema.json",
+  "title": "Map repo rules (rules/*.json)",
+  "type": "object",
+  "properties": {
+    "canonicalHomes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "concept": {
+            "type": "string"
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "repo": {
+            "type": "string"
+          },
+          "repoPath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paths",
+          "repo"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "policies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "contract": {
+            "type": "string"
+          },
+          "policy": {
+            "type": "string",
+            "enum": [
+              "breaking-needs-consumer-ack",
+              "ack-by-anyone",
+              "breaking-forbidden",
+              "free"
+            ]
+          }
+        },
+        "required": [
+          "contract",
+          "policy"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "duplication": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string"
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fileNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "symbols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "library"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [],
+  "additionalProperties": false
+}

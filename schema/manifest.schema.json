@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "manifest.schema.json",
+  "title": "System ontology repo manifest",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "repo": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "url": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "service",
+            "shared-lib",
+            "contracts",
+            "config",
+            "infra"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "url",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "services": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "owners"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "publishes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "http",
+              "grpc",
+              "event",
+              "lib-api"
+            ]
+          },
+          "service": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "elements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "policy": {
+            "type": "string",
+            "enum": [
+              "breaking-needs-consumer-ack",
+              "ack-by-anyone",
+              "breaking-forbidden",
+              "free"
+            ]
+          },
+          "formerly": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "extracted",
+              "manual"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "sources",
+          "elements",
+          "source"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "consumes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "contract": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "uses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "extracted",
+              "manual"
+            ]
+          }
+        },
+        "required": [
+          "contract",
+          "source"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "dependsOn": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "library": {
+            "type": "string"
+          },
+          "ecosystem": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "extracted",
+              "manual"
+            ]
+          }
+        },
+        "required": [
+          "ecosystem",
+          "package",
+          "source"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "libraries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ecosystem": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ecosystem",
+                "name"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "publicPaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "apiFile": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "packages",
+          "publicPaths"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "dataStores": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "service"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "owners": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "pattern": {
+            "type": "string"
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "pattern",
+          "owners"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "elementSchemas": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "repo"
+  ],
+  "additionalProperties": false
+}

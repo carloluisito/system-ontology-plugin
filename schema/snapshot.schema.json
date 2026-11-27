@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "snapshot.schema.json",
+  "title": "System ontology aggregated snapshot",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "generatedAt": {
+      "type": "string"
+    },
+    "mapCommit": {
+      "type": "string"
+    },
+    "repos": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "manifest.schema.json"
+      }
+    },
+    "consumerIndex": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "repo": {
+              "type": "string"
+            },
+            "service": {
+              "type": "string"
+            },
+            "uses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "repo"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "teams": {
+      "$ref": "teams.schema.json"
+    },
+    "glossary": {
+      "$ref": "glossary.schema.json"
+    },
+    "rules": {
+      "$ref": "rules.schema.json"
+    },
+    "fetchErrors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "error",
+          "at"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "generatedAt",
+    "repos",
+    "consumerIndex",
+    "teams",
+    "glossary",
+    "rules",
+    "fetchErrors"
+  ],
+  "additionalProperties": false
+}
