@@ -6,4 +6,15 @@ All notable changes to this plugin are documented here. The format follows
 ## [0.1.0] - Unreleased
 
 ### Added
-- Plugin scaffold and `ontology` CLI entry point.
+- `ontology` CLI (plain Node, no dependencies): `init`, `init-map`, `extract`, `check`, `sync`, `impact`, `where`, `ask`, `plan`, `plan-exec`, `aggregate`, `ci`, `guard` and `mcp`.
+- Per-repo `.ontology/manifest.json` with extractors for OpenAPI 3.x and Swagger 2 (JSON and YAML), proto, AsyncAPI, JSON Schema, library `api.json`, dependency files, and `CODEOWNERS`, plus a drift check.
+- Contract diffing that classifies changes as breaking, additive, neutral or unknown, for HTTP, gRPC, event and library contracts.
+- Central map repo model: `snapshot.json` aggregated by CI from `repos.json`, with rules, glossary and teams, a scaffold (`init-map`) and aggregation workflows for GitHub and GitLab.
+- Local map cache refreshed at session start, with staleness and fetch-error reporting.
+- `PreToolUse` guard hook that blocks breaking edits to contracts with consumers, edits that belong in another repo, and edits that duplicate shared concepts or symbols; impact and location reviews lift the block for 12 hours.
+- Skills `/system-ontology:impact`, `where`, `plan`, `ask` and `init`.
+- Cross-repo plans in dependency order with a compatible path for breaking changes; `plan-exec` creates a local branch or files an issue through `gh` or `glab`, only with per-repo approval.
+- Read-only MCP server with `consumers_of`, `impact_of`, `canonical_home`, `resolve_concept` and `snapshot_info`.
+- CI gate for GitHub Actions and GitLab CI: manifest drift check and consumer-team approval, label or body acknowledgement, or forbidden, per contract policy. It reads the map config from the base ref and stays inactive when the base has none.
+- Plain git host support for map, guard, impact and plan.
+- End-to-end test over a fixture org of real git repositories.
