@@ -271,6 +271,60 @@ test('a contract whose manifest entry and source are both deleted is still gated
   assert.ok(r.results.some((x) => x.contractId === CONTRACT && x.status === 'fail'), JSON.stringify(r.results));
 });
 
+const editManifest = (root, fn) => {
+  const path = join(root, '.ontology', 'manifest.json');
+  const manifest = JSON.parse(readFileSync(path, 'utf8'));
+  fn(manifest, manifest.publishes.find((p) => p.id === CONTRACT));
+  writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
+};
+
+function headManifestScenario(fn) {
+  return scenario({
+    regenerate: false,
+    mutate: (root) => {
+      writeFileSync(join(root, SPEC), removeCurrency(read(root, SPEC)));
+      assert.equal(runCli(['extract', '--write'], { cwd: root }).code, 0);
+      editManifest(root, fn);
+    },
+  });
+}
+
+test('a PR that sets its own contract policy to free is still gated by the base policy and fails', async () => {
+  const { ctx, base, head } = headManifestScenario((_, c) => (c.policy = 'free'));
+  const r = await ciCheck(ctx, { base, head, host: fakeHost({ approvals: [] }), pr });
+  assert.equal(r.ok, false, JSON.stringify(r));
+  const identity = r.results.find((x) => x.reason === 'contract identity/policy changed in this PR; review it separately');
+  assert.equal(identity?.contractId, CONTRACT);
+  const gate = r.results.find((x) => x.classification === 'breaking');
+  assert.equal(gate.policy, 'breaking-needs-consumer-ack');
+  assert.match(gate.reason, /@acme\/billing/);
+});
+
+test('a PR that renames its contract id is gated by the base id and its consumers', async () => {
+  const { ctx, base, head } = headManifestScenario((_, c) => (c.id = 'orders-svc/orders-api-v2'));
+  const r = await ciCheck(ctx, { base, head, host: fakeHost({ approvals: [] }), pr });
+  assert.equal(r.ok, false, JSON.stringify(r));
+  assert.ok(r.results.some((x) => x.contractId === CONTRACT && x.reason === 'contract identity/policy changed in this PR; review it separately'), JSON.stringify(r.results));
+  const gate = r.results.find((x) => x.classification === 'breaking');
+  assert.equal(gate.contractId, CONTRACT);
+  assert.match(gate.reason, /@acme\/billing/);
+});
+
+test('a PR that changes formerly on an existing contract fails for review', async () => {
+  const { ctx, base, head } = headManifestScenario((_, c) => (c.formerly = ['orders-svc/old-orders']));
+  const r = await ciCheck(ctx, { base, head, host: fakeHost({ approvals: ['bob'] }), pr });
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.results.filter((x) => x.status === 'fail').map((x) => [x.contractId, x.reason]), [[CONTRACT, 'contract identity/policy changed in this PR; review it separately']]);
+});
+
+test('a policy made stricter in the head manifest applies to the PR', async () => {
+  const { ctx, base, head } = headManifestScenario((_, c) => (c.policy = 'breaking-forbidden'));
+  const r = await ciCheck(ctx, { base, head, host: fakeHost({ approvals: ['bob'] }), pr });
+  const gate = r.results.find((x) => x.classification === 'breaking');
+  assert.equal(gate.policy, 'breaking-forbidden');
+  assert.equal(gate.status, 'fail');
+});
+
 test('a context without a snapshot fails', async () => {
   const r = await ciCheck({ snapshot: null, warnings: ['no map snapshot'] }, { base: 'a', head: 'b', host: fakeHost(), pr });
   assert.equal(r.ok, false);

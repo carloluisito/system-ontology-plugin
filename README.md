@@ -64,7 +64,7 @@ You confirm the draft and commit it. Consumption the extractors cannot see (for 
 
 Supported sources: OpenAPI 3.x and Swagger 2 (JSON or YAML), `.proto`, AsyncAPI and standalone JSON Schema, library `api.json`, and dependencies from `package.json`, `go.mod`, `pom.xml`, `build.gradle(.kts)`, `requirements.txt`, `pyproject.toml`, `*.csproj` and `Cargo.toml`. Owners come from `CODEOWNERS`.
 
-Contract change policies, set per contract in the map's `rules/*.json`:
+Contract change policies. A contract's manifest entry can set `publishes[].policy`; a `policies` rule in the map's `rules/*.json` overrides it. With neither, the default applies.
 
 | Policy | A breaking change passes CI when |
 | --- | --- |
@@ -151,6 +151,7 @@ A block names the rule, the contract or concept, the consumers with their owning
 
 - **Drift.** A manifest that differs from what the extractors find fails the check.
 - **Contract gate.** Each changed contract source is diffed between base and head and evaluated under its policy (table above). It fails closed: if git, the snapshot or the host API cannot be read, the result is a failing row, never a pass.
+- **Contracts are judged by the base too.** The head manifest is part of the PR, so each changed source is also evaluated against the base manifest: consumers are resolved by the base contract id and the stricter of the base and head policy applies. A PR that changes an existing contract's `id`, `policy` or `formerly` in the manifest fails with "contract identity/policy changed in this PR; review it separately"; make that change in its own PR.
 - **Map config comes from the base.** The gate reads `.ontology/config.json` at the base ref and fails if the PR changes it, so a PR cannot point the gate at a map that approves everything. A map URL change needs its own PR.
 - **Inactive without a base config.** If the base has no `.ontology/config.json`, the gate passes with a "gate inactive" row, so the PR that adds the gate does not need an admin merge. That PR is not gated.
 - **Approvers.** Approvals come from the host API. The PR author's own approval does not count. A consuming repo with no owning team in `teams.json` fails.

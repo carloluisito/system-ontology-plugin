@@ -15,6 +15,6 @@ All notable changes to this plugin are documented here. The format follows
 - Skills `/system-ontology:impact`, `where`, `plan`, `ask` and `init`.
 - Cross-repo plans in dependency order with a compatible path for breaking changes; `plan-exec` creates a local branch or files an issue through `gh` or `glab`, only with per-repo approval.
 - Read-only MCP server with `consumers_of`, `impact_of`, `canonical_home`, `resolve_concept` and `snapshot_info`.
-- CI gate for GitHub Actions and GitLab CI: manifest drift check and consumer-team approval, label or body acknowledgement, or forbidden, per contract policy. It reads the map config from the base ref and stays inactive when the base has none.
+- CI gate for GitHub Actions and GitLab CI: manifest drift check and consumer-team approval, label or body acknowledgement, or forbidden, per contract policy. It reads the map config from the base ref and stays inactive when the base has none, judges each change by the base manifest's contract ids and the stricter of the base and head policy, and fails a PR that changes an existing contract's id, policy or formerly.
 - Plain git host support for map, guard, impact and plan.
 - End-to-end test over a fixture org of real git repositories.
