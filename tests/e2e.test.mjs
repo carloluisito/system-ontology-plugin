@@ -10,7 +10,6 @@ import { makeRepo, pluginRoot, runCli, tmpDir } from './helpers.mjs';
 const SPEC = 'api/openapi.yaml';
 const CURRENCY = /^[ ]+currency:\r?\n[ ]+type: string\r?\n/m;
 const CANCEL = ['  /orders/{id}/cancel:', '    post:', '      operationId: cancelOrder', '      responses:', "        '204':", '          description: Cancelled', ''].join('\n');
-const STATUS = /^[ ]+status:\r?\n[ ]+type: string\r?\n[ ]+enum: \[pending, paid, shipped\]\r?\n/m;
 
 function sh(cwd, args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -85,6 +84,24 @@ test('contract change flows from drift check through guard, impact and plan to a
   const reason = denied.hookSpecificOutput.permissionDecisionReason;
   assert.match(reason, /breaking change to contract orders-svc\/orders-api/);
   assert.match(reason, /billing-svc \(@acme\/billing\)/);
+  assert.equal(readFileSync(specPath, 'utf8'), original, 'the denied edit never reached disk');
+
+  const impact = cli(['impact', SPEC, '--json'], orders, env);
+  assert.equal(impact.code, 0, impact.stderr);
+  const [report] = JSON.parse(impact.stdout);
+  assert.equal(report.proposed, true, 'impact reads the blocked edit');
+  assert.equal(report.classification, 'breaking');
+  assert.ok(report.consumers.some((c) => c.repo === 'billing-svc'), 'impact lists billing-svc');
+  assert.match(cli(['impact', SPEC], orders, env).stdout, /proposed edit \(blocked\)/);
+
+  const plan = cli(['plan', '--json'], orders, env);
+  assert.equal(plan.code, 0, plan.stderr);
+  const { steps, compatiblePath } = JSON.parse(plan.stdout);
+  assert.equal(compatiblePath, true);
+  const shape = [[1, 'orders-svc', 'publisher'], [2, 'billing-svc', 'consumer'], [3, 'orders-svc', 'publisher']];
+  assert.deepEqual(steps.map((s) => [s.n, s.repo, s.role]), shape);
+
+  assert.equal(decisionOf(guardEdit(orders, env, removeCurrency)), 'allow', 'the impact review lifts the block for this file');
 
   writeFileSync(specPath, original.replace(CURRENCY, '').replace(/^  \/orders:\r?\n/m, (line) => CANCEL + line));
   const drift = cli(['check'], orders, env);
@@ -94,22 +111,9 @@ test('contract change flows from drift check through guard, impact and plan to a
   assert.equal(written.code, 0, written.stderr);
   assert.equal(cli(['check'], orders, env).code, 0);
 
-  const removeStatus = () => ({ file_path: specPath, old_string: STATUS.exec(readFileSync(specPath, 'utf8'))[0], new_string: '' });
-  assert.equal(decisionOf(guardEdit(orders, env, removeStatus())), 'deny', 'no impact review yet');
-
-  const impact = cli(['impact', SPEC, '--json'], orders, env);
-  assert.equal(impact.code, 0, impact.stderr);
-  const [report] = JSON.parse(impact.stdout);
-  assert.equal(report.classification, 'breaking');
-  assert.ok(report.consumers.some((c) => c.repo === 'billing-svc'), 'impact lists billing-svc');
-
-  assert.equal(decisionOf(guardEdit(orders, env, removeStatus())), 'allow', 'the impact review lifts the block for this file');
-
-  const plan = cli(['plan', '--json'], orders, env);
-  assert.equal(plan.code, 0, plan.stderr);
-  const { steps, compatiblePath } = JSON.parse(plan.stdout);
-  assert.equal(compatiblePath, true);
-  assert.deepEqual(steps.map((s) => [s.n, s.repo, s.role]), [[1, 'orders-svc', 'publisher'], [2, 'billing-svc', 'consumer'], [3, 'orders-svc', 'publisher']]);
+  const afterEdit = JSON.parse(cli(['impact', SPEC, '--json'], orders, env).stdout);
+  assert.equal(afterEdit[0].proposed, undefined, 'the stale proposal is dropped once the file changes on disk');
+  assert.deepEqual(JSON.parse(cli(['plan', '--json'], orders, env).stdout).steps.map((s) => [s.n, s.repo, s.role]), shape);
 
   const exec = cli(['plan-exec', '2', '--mode', 'branch', '--json'], orders, env);
   assert.equal(exec.code, 0, exec.stderr);

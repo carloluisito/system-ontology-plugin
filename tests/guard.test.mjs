@@ -6,6 +6,7 @@ import { loadContext, mapCacheDir } from '../lib/cache.mjs';
 import { applyEdit, evaluateGuard } from '../lib/guard.mjs';
 import { readJson } from '../lib/json.mjs';
 import { toPosix } from '../lib/paths.mjs';
+import { pendingPaths, readPending } from '../lib/pending.mjs';
 import { buildFixtureSnapshot, makeRepo, makeSyncedRepo, pluginRoot, runCli, tmpDir } from './helpers.mjs';
 
 const ORDERS_SPEC = 'api/openapi.yaml';
@@ -70,6 +71,20 @@ test('retry after impact ack allowed', () => {
   const { out } = guard(repoRoot, 'Edit', edit);
   assert.equal(out.hookSpecificOutput, undefined);
   assert.match(out.systemMessage, /orders-svc\/orders-api is breaking; impact already reviewed \(1 consumer\)/);
+});
+
+test('a contract deny stores the proposed text for impact and plan; an allowed edit stores nothing', () => {
+  const { repoRoot } = makeSyncedRepo('orders-svc');
+  const edit = removeCurrency(repoRoot);
+  const before = read(repoRoot, ORDERS_SPEC);
+  denyReason(guard(repoRoot, 'Edit', edit).out);
+  assert.equal(read(repoRoot, ORDERS_SPEC), before);
+  assert.equal(readPending(repoRoot, ORDERS_SPEC), before.replace(edit.old_string, ''));
+
+  const other = makeSyncedRepo('orders-svc').repoRoot;
+  withLf(other, ORDERS_SPEC);
+  guard(other, 'Edit', addCancelOperation(other));
+  assert.deepEqual(pendingPaths(other), []);
 });
 
 test('additive edit allowed with message', () => {

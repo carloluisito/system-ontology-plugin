@@ -22,11 +22,13 @@ With an argument, run the same command with the user's argument added as one dou
 
 The output is a JSON array of reports (empty when no contract changed). Running this command also records that the impact was reviewed for each contract source file, which lifts the guard's block on that file for 12 hours.
 
+After the guard blocks an edit, the file on disk is unchanged. The report then diffs the blocked edit's proposed text and has `proposed: true`; say that it describes the blocked edit.
+
 Present, per report:
 
 1. Contract id, classification (`breaking`, `additive`, `neutral` or `unknown`) and the contract's change policy.
 2. The changes: each element, the rule that fired, and the detail.
-3. Consumers grouped by owning team (repo, service, team handle).
+3. Affected consumers (`consumers`) grouped by owning team (repo, service, team handle). If `allConsumers` lists more, name the others as consumers of the contract that this change does not touch.
 4. The snapshot age. If it is stale or has fetch errors, say so, because consumers may be missing.
 
 If the command exits non-zero, show its stderr message and stop. Typical causes: no `.ontology/config.json`, or no cached map (run `node "${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs" sync`).

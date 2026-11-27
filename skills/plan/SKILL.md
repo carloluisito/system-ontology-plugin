@@ -20,7 +20,7 @@ node "${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs" plan --json
 
 For every `--search` directory in the arguments, add `--search` followed by that directory in double quotes before `--json`, for example `plan --search "../clones" --json`. Escape any double quote, `$` and backtick inside the quotes. With no `--search` argument, run it as shown.
 
-The result has `steps` (`n`, `repo`, `role`, `action`, `files`, `team`, `dependsOn`) and `compatiblePath`. If `steps` is empty, say there is nothing to plan.
+The result has `steps` (`n`, `repo`, `role`, `action`, `files`, `team`, `dependsOn`) and `compatiblePath`. If `steps` is empty, say there is nothing to plan. A contract edit the guard blocked is planned from its proposed text, even though the file on disk is unchanged.
 
 Show the steps in order: number, repo, role (`canonical`, `publisher`, `consumer`), owning team, action, likely files, and what each depends on. For a breaking change the compatible path is add the new form, migrate consumers, then remove the old form.
 

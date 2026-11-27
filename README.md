@@ -145,6 +145,8 @@ The hook runs before every `Edit`, `Write`, `MultiEdit` and `NotebookEdit`. It r
 
 A block names the rule, the contract or concept, the consumers with their owning teams, and the next step. Running `impact` (step 5) or `where` (step 6) for that file records an acknowledgement in `.git/system-ontology/acks.json` of the repo, which lifts the block on that file. Acknowledgements last 12 hours, standing in for "the rest of the session". If the snapshot is stale, a note is appended to the message.
 
+A blocked contract edit never reaches disk, so the guard saves the proposed text in `.git/system-ontology/pending/`. `impact`, `plan` and the MCP `impact_of` tool diff that proposed text instead of the unchanged file and mark the report `proposed: true` ("proposed edit (blocked)"). The proposal is dropped once the file changes on disk or after 12 hours.
+
 ## CI gate
 
 `check` and `ci` run on every PR or MR.

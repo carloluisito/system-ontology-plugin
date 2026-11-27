@@ -9,7 +9,9 @@ import { loadContext } from '../lib/cache.mjs';
 import { diffContract } from '../lib/diff/index.mjs';
 import { readFileAtRef } from '../lib/git.mjs';
 import { impactForContract, impactForFile, impactForWorkingTree } from '../lib/impact.mjs';
+import { formatReport } from '../lib/format.mjs';
 import { readJson } from '../lib/json.mjs';
+import { pendingPaths, readPending, recordPending } from '../lib/pending.mjs';
 import { where } from '../lib/where.mjs';
 import { buildFixtureSnapshot, makeRepo, makeSyncedRepo, runCli, tmpDir } from './helpers.mjs';
 
@@ -447,4 +449,60 @@ test('cli where treats dotted identifiers as text and existing files as paths', 
   assert.equal(file.code, 0, file.stderr);
   assert.match(file.stdout, /no canonical home found for README.md/);
   assert.equal(hasAck(repoRoot, 'README.md', 'where'), true);
+});
+
+const CURRENCY_RE = /^\s+currency:\r?\n\s+type: string\r?\n/m;
+
+test('a breaking change no consumer uses still lists every consumer under allConsumers', () => {
+  const { repoRoot, ctx } = ordersCtx();
+  const newText = without(read(repoRoot, ORDERS_SPEC), /^\s+items:\r?\n\s+type: array\r?\n\s+items:\r?\n\s+type: object\r?\n\s+properties:\r?\n\s+sku:\r?\n\s+type: string\r?\n/m)
+    .replace('      required:\n        - items\n', '      required:\n        - items\n        - note\n');
+  const report = impactForFile(ctx, ORDERS_SPEC, { newText });
+  assert.deepEqual(report.consumers, []);
+  assert.deepEqual(report.allConsumers, [{ repo: 'billing-svc', service: 'billing', team: '@acme/billing' }]);
+  assert.match(formatReport(report), /affected consumers: none\nall consumers:\n {2}billing-svc \(billing\) @acme\/billing/);
+});
+
+test('impact reads a pending blocked edit while the file on disk is unchanged', () => {
+  const { repoRoot, ctx } = ordersCtx();
+  const current = read(repoRoot, ORDERS_SPEC);
+  recordPending(repoRoot, ORDERS_SPEC, current, without(current, CURRENCY_RE));
+
+  const report = impactForFile(ctx, ORDERS_SPEC);
+  assert.equal(report.proposed, true);
+  assert.equal(report.classification, 'breaking');
+  assert.deepEqual(repos(report), ['billing-svc']);
+  const [tree] = impactForWorkingTree(ctx);
+  assert.equal(tree.proposed, true, 'the working tree view includes the untouched file');
+  assert.equal(tree.classification, 'breaking');
+  assert.match(formatReport(report), /^orders-svc\/orders-api \(http\) policy breaking-needs-consumer-ack\nproposed edit \(blocked\)/);
+});
+
+test('a pending edit is dropped once the file changes on disk', () => {
+  const { repoRoot, ctx } = ordersCtx();
+  const current = read(repoRoot, ORDERS_SPEC);
+  recordPending(repoRoot, ORDERS_SPEC, current, without(current, CURRENCY_RE));
+  write(repoRoot, ORDERS_SPEC, `${current}# touched\n`);
+  const report = impactForFile(ctx, ORDERS_SPEC);
+  assert.equal(report.proposed, undefined);
+  assert.equal(report.classification, 'neutral');
+  assert.equal(readPending(repoRoot, ORDERS_SPEC), null);
+  assert.deepEqual(pendingPaths(repoRoot), []);
+});
+
+test('a pending edit older than 12 hours is ignored', () => {
+  const { repoRoot, ctx } = ordersCtx();
+  const current = read(repoRoot, ORDERS_SPEC);
+  recordPending(repoRoot, ORDERS_SPEC, current, without(current, CURRENCY_RE), { now: () => Date.now() - 13 * 60 * 60 * 1000 });
+  assert.equal(impactForFile(ctx, ORDERS_SPEC).proposed, undefined);
+  assert.deepEqual(impactForWorkingTree(ctx), []);
+});
+
+test('explicit texts never read a pending edit', () => {
+  const { repoRoot, ctx } = ordersCtx();
+  const current = read(repoRoot, ORDERS_SPEC);
+  recordPending(repoRoot, ORDERS_SPEC, current, without(current, CURRENCY_RE));
+  const report = impactForFile(ctx, ORDERS_SPEC, { oldText: current, newText: current });
+  assert.equal(report.proposed, undefined);
+  assert.equal(report.classification, 'neutral');
 });
