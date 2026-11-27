@@ -474,3 +474,40 @@ test('cli ci rejects a --host that conflicts with the host declared in the map',
   const same = await cliRun(repoRoot, ['ci', '--base', base, '--head', head, '--pr', '7', '--host', 'github'], { fetchImpl: ghFetch({ reviews: [{ user: { login: 'bob' }, state: 'APPROVED' }] }) });
   assert.equal(same.code, 0, same.stdout + same.stderr);
 });
+
+function adoptionScenario() {
+  const { repoRoot } = makeSyncedRepo('orders-svc');
+  sh(repoRoot, ['rm', '-q', '.ontology/config.json']);
+  sh(repoRoot, ['commit', '-q', '-m', 'unconfigured']);
+  const base = sh(repoRoot, ['rev-parse', 'HEAD']);
+  sh(repoRoot, ['checkout', '-q', 'HEAD~1', '--', '.ontology/config.json']);
+  writeFileSync(join(repoRoot, SPEC), removeCurrency(read(repoRoot, SPEC)));
+  sh(repoRoot, ['commit', '-q', '-am', 'add config and break the contract']);
+  return { repoRoot, base, head: sh(repoRoot, ['rev-parse', 'HEAD']) };
+}
+
+test('a base without .ontology/config.json leaves the gate inactive for the PR that adds it', async () => {
+  const { repoRoot, base, head } = adoptionScenario();
+  const host = fakeHost();
+  const r = await ciCheck(loadContext(repoRoot), { base, head, host, pr: null });
+  assert.deepEqual(r, {
+    ok: true,
+    results: [{ contractId: '-', classification: null, policy: null, status: 'pass', reason: 'system-ontology not configured on base; gate inactive for this PR' }],
+  });
+  assert.equal(host.calls.length, 0);
+
+  const cli = await cliRun(repoRoot, ['ci', '--base', base, '--head', head], { fetchImpl: ghFetch() });
+  assert.equal(cli.code, 0, cli.stdout + cli.stderr);
+  assert.match(cli.stdout, /gate inactive for this PR/);
+  assert.match(cli.stdout.trimEnd(), /PASS$/);
+});
+
+test('a base config that exists but differs from head still fails', async () => {
+  const { ctx, base, head } = scenario({
+    mutate: (root) => writeFileSync(join(root, '.ontology', 'config.json'), JSON.stringify({ mapUrl: 'https://example.com/other.git', repoId: 'orders-svc' })),
+    regenerate: false,
+  });
+  const r = await ciCheck(ctx, { base, head, host: fakeHost(), pr });
+  assert.equal(only(r).contractId, 'config');
+  assert.equal(r.ok, false);
+});
