@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OrderPlaced",
+  "type": "object",
+  "required": ["orderId", "total", "currency"],
+  "properties": {
+    "orderId": { "type": "string" },
+    "total": { "type": "number" },
+    "currency": { "type": "string" },
+    "placedAt": { "type": "string", "format": "date-time" }
+  }
+}
