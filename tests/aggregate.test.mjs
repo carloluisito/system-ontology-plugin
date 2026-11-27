@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -364,4 +365,31 @@ test('a manifest naming another repo or publishing a foreign contract id is a fe
   assert.deepEqual(second.snapshot.repos['billing-svc'], first.snapshot.repos['billing-svc']);
   assert.deepEqual(second.snapshot.repos['notify-svc'], first.snapshot.repos['notify-svc']);
   assert.deepEqual(second.summary.failed, ['billing-svc', 'notify-svc']);
+});
+
+test('a rerun that changes nothing keeps the previous generatedAt for up to 24 hours', async () => {
+  const dir = mapDir();
+  const first = await aggregate({ mapDir: dir, fetchManifest: fakeManifests(), now: () => at('10') });
+  saveSnapshot(dir, first.snapshot);
+
+  const same = await aggregate({ mapDir: dir, fetchManifest: fakeManifests(), now: () => at('11') });
+  assert.equal(same.snapshot.generatedAt, at('10').toISOString());
+  assert.equal(stableJson(same.snapshot), stableJson(first.snapshot), 'an unchanged run writes identical bytes');
+
+  const changed = await aggregate({ mapDir: dir, fetchManifest: fakeManifests({ 'billing-svc': fail('down') }), now: () => at('11') });
+  assert.equal(changed.snapshot.generatedAt, at('11').toISOString());
+
+  const dayLater = await aggregate({ mapDir: dir, fetchManifest: fakeManifests(), now: () => new Date('2026-11-29T10:00:00.000Z') });
+  assert.equal(dayLater.snapshot.generatedAt, '2026-11-29T10:00:00.000Z');
+});
+
+test('the kept timestamp ignores a moved map HEAD', async () => {
+  const dir = makeRepo('system-map');
+  const first = await aggregate({ mapDir: dir, fetchManifest: fakeManifests(), now: () => at('10') });
+  saveSnapshot(dir, first.snapshot);
+  const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'move'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const second = await aggregate({ mapDir: dir, fetchManifest: fakeManifests(), now: () => at('11') });
+  assert.equal(second.snapshot.generatedAt, first.snapshot.generatedAt);
+  assert.equal(second.snapshot.mapCommit, first.snapshot.mapCommit);
 });
