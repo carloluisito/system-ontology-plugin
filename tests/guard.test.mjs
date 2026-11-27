@@ -334,6 +334,17 @@ test('root-level new file denied by a file-name rule is lifted by the suggested 
   assert.equal(guard(repoRoot, 'Write', input).out, null);
 });
 
+test('a new file whose stem is a generic name is never matched against shared symbols', () => {
+  const rules = { ...buildFixtureSnapshot().rules, duplication: [{ library: 'shared-money', symbols: ['config', 'logger', 'client', 'server', 'app', 'constants', 'Errors', 'formatMoney'] }] };
+  const { repoRoot } = makeSyncedRepo('orders-svc', { snapshot: buildFixtureSnapshot({ rules, generatedAt: new Date().toISOString() }) });
+  for (const name of ['config', 'logger', 'client', 'server', 'app', 'constants', 'Errors']) {
+    const input = { file_path: join(repoRoot, 'lib', `${name}.ts`), content: 'export const x = 1;\n' };
+    assert.equal(guard(repoRoot, 'Write', input).out, null, name);
+  }
+  const control = { file_path: join(repoRoot, 'lib', 'formatMoney.ts'), content: 'export const x = 1;\n' };
+  assert.match(denyReason(guard(repoRoot, 'Write', control).out), /symbol formatMoney/);
+});
+
 test('where treats ./ arguments as paths even for files that do not exist', () => {
   const { repoRoot } = makeSyncedRepo('orders-svc');
   const r = runCli(['where', './src/money/none.ts', '--json'], { cwd: repoRoot });
