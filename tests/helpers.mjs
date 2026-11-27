@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { syncMap } from '../lib/cache.mjs';
 import { buildConsumerIndex } from '../lib/graph.mjs';
-import { readJson } from '../lib/json.mjs';
+import { readJson, stableJson } from '../lib/json.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const pluginRoot = dirname(here);
@@ -75,4 +76,23 @@ export function buildFixtureSnapshot(options = {}) {
     rules: options.rules ?? readJson(join(fixtureMap, "rules", "default.json")),
     fetchErrors: options.fetchErrors ?? [],
   };
+}
+
+// Warms the plugin data cache from a local map repo; creates a throwaway data dir when the runner did not set one.
+export function makeSyncedRepo(fixture, { snapshot } = {}) {
+  if (!process.env.CLAUDE_PLUGIN_DATA) process.env.CLAUDE_PLUGIN_DATA = tmpDir('so-data-');
+  const mapDir = makeRepo('system-map');
+  writeFileSync(join(mapDir, 'snapshot.json'), stableJson(snapshot ?? buildFixtureSnapshot({ generatedAt: new Date().toISOString() })));
+  git(mapDir, ['add', '-A']);
+  git(mapDir, ['commit', '-q', '-m', 'snapshot']);
+
+  const repoRoot = makeRepo(fixture);
+  const configPath = join(repoRoot, '.ontology', 'config.json');
+  writeFileSync(configPath, stableJson({ ...readJson(configPath), mapUrl: mapDir }));
+  git(repoRoot, ['add', '-A']);
+  git(repoRoot, ['commit', '-q', '-m', 'point at local map']);
+
+  const sync = syncMap(mapDir);
+  if (!sync.ok) throw new Error(`syncMap failed: ${sync.warning}`);
+  return { repoRoot, mapDir };
 }
