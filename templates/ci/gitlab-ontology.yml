@@ -5,7 +5,8 @@
 # change to a published contract is blocked until the contract's policy is satisfied
 # (a member of each consuming team approved the merge request, or it carries the ack).
 # GitLab does not start a pipeline when someone approves, so retry the ontology-gate job
-# after approving to turn a failing gate green.
+# after approving, or after adding the ontology-ack label or changing the merge request
+# description, to turn a failing gate green.
 #
 # CI/CD variables (masked; project or group level):
 #   GITLAB_TOKEN             project or group access token with read_api; reads merge request
@@ -17,10 +18,10 @@
 #   ONTOLOGY_MAP_PROJECT_ID  numeric id of the map project (with ONTOLOGY_DISPATCH_TOKEN).
 #   ONTOLOGY_MAP_REF         optional; branch of the map project to trigger (default main).
 #
+# The jobs run in a stage named `ontology`: add it to the `stages:` list of the pipeline that
+# includes this file (this file does not define `stages:` so it cannot override yours).
+#
 # Merge requests from forks do not receive the variables, so the gate fails closed there.
-
-stages:
-  - ontology
 
 variables:
   GIT_DEPTH: "0"
@@ -35,9 +36,12 @@ ontology-gate:
     - git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/claude-plugins "$ONTOLOGY_PLUGIN_DIR"
     - |
       if [ -n "$ONTOLOGY_MAP_TOKEN" ]; then
-        git config --global url."https://oauth2:${ONTOLOGY_MAP_TOKEN}@${CI_SERVER_FQDN}/".insteadOf "https://${CI_SERVER_FQDN}/"
+        export GIT_CONFIG_COUNT=1
+        export GIT_CONFIG_KEY_0="url.https://oauth2:${ONTOLOGY_MAP_TOKEN}@${CI_SERVER_FQDN}/.insteadOf"
+        export GIT_CONFIG_VALUE_0="https://${CI_SERVER_FQDN}/"
       fi
-    - node "$ONTOLOGY_PLUGIN_DIR/plugins/system-ontology/bin/ontology.mjs" sync
+      node "$ONTOLOGY_PLUGIN_DIR/plugins/system-ontology/bin/ontology.mjs" sync
+      unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
     - node "$ONTOLOGY_PLUGIN_DIR/plugins/system-ontology/bin/ontology.mjs" check
     - node "$ONTOLOGY_PLUGIN_DIR/plugins/system-ontology/bin/ontology.mjs" ci --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --head "$CI_COMMIT_SHA"
 
@@ -51,6 +55,6 @@ ontology-notify-map:
   script:
     - |
       curl --fail --silent --show-error --request POST \
-        --form "token=${ONTOLOGY_DISPATCH_TOKEN}" \
-        --form "ref=${ONTOLOGY_MAP_REF:-main}" \
+        --form-string "token=${ONTOLOGY_DISPATCH_TOKEN}" \
+        --form-string "ref=${ONTOLOGY_MAP_REF:-main}" \
         "${CI_API_V4_URL}/projects/${ONTOLOGY_MAP_PROJECT_ID}/trigger/pipeline"

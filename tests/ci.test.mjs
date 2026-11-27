@@ -12,6 +12,7 @@ import { buildFixtureSnapshot, makeSyncedRepo, pluginRoot, runCli, tmpDir } from
 
 const SPEC = 'api/openapi.yaml';
 const CONTRACT = 'orders-svc/orders-api';
+const ACKS_UNSUPPORTED = "approval and label acks are unavailable on plain git; host this repo on GitHub or GitLab, or set the contract's policy to free";
 const read = (root, rel) => readFileSync(join(root, rel), 'utf8');
 const sh = (root, args) => {
   const r = git(args, { cwd: root });
@@ -190,10 +191,10 @@ test('plain git with needs-consumer-ack fails with an explanation', async () => 
   const host = fakeHost({ name: 'git', approvalsError: unsupported, labelsError: unsupported });
   const r = await ciCheck(ctx, { base, head, host, pr });
   assert.equal(r.ok, false);
-  assert.equal(only(r).reason, 'approval acks unavailable on plain git; use ack-by-anyone or a first-class host');
+  assert.equal(only(r).reason, ACKS_UNSUPPORTED);
 
   const noPr = await ciCheck(ctx, { base, head, host, pr: null });
-  assert.equal(only(noPr).reason, 'approval acks unavailable on plain git; use ack-by-anyone or a first-class host');
+  assert.equal(only(noPr).reason, ACKS_UNSUPPORTED);
 });
 
 test('no pull request context fails when an approval or label check is needed', async () => {
@@ -235,7 +236,7 @@ test('an unreadable base ref fails instead of passing', async () => {
   const { ctx, head } = scenario();
   const r = await ciCheck(ctx, { base: 'no-such-ref', head, host: fakeHost(), pr });
   assert.equal(r.ok, false);
-  assert.ok(only(r).reason.length > 0);
+  assert.match(only(r).reason, /could not list changed files/);
 });
 
 test('refs that look like options are refused', async () => {
@@ -372,7 +373,9 @@ test('github template wires triggers, pinned plugin, steps, permissions and disp
     'git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/claude-plugins',
     'ontology.mjs" sync',
     'ontology.mjs" check',
-    'ci --base ${{ github.event.pull_request.base.sha }} --head ${{ github.sha }}',
+    'ci --base "${{ github.sha }}^1" --head ${{ github.sha }}',
+    'types: [opened, synchronize, reopened, labeled, unlabeled, edited]',
+    'GIT_CONFIG_COUNT=1',
     'contents: read',
     'pull-requests: read',
     'gh api repos/${{ vars.ONTOLOGY_MAP_REPO }}/dispatches -f event_type=ontology-manifest-changed',
@@ -382,6 +385,8 @@ test('github template wires triggers, pinned plugin, steps, permissions and disp
   ]) assert.ok(t.includes(needle), `missing: ${needle}`);
   assert.match(t.split('\nname:')[0], /ONTOLOGY_DISPATCH_TOKEN[\s\S]*ONTOLOGY_MAP_REPO/);
   assert.ok(parseYaml(t).jobs.gate);
+  assert.ok(!t.includes('git config --global'));
+  assert.ok(!t.includes('pull_request.base.sha }} --head'));
 });
 
 test('gitlab template runs on merge requests with the pinned plugin and full history', () => {
@@ -394,8 +399,78 @@ test('gitlab template runs on merge requests with the pinned plugin and full his
     'ontology.mjs" check',
     'ci --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --head "$CI_COMMIT_SHA"',
     'GITLAB_TOKEN',
+    '--form-string "token=',
+    '--form-string "ref=',
+    'GIT_CONFIG_COUNT=1',
+    'add it to the `stages:` list',
     'ONTOLOGY_DISPATCH_TOKEN',
     '.ontology/manifest.json',
   ]) assert.ok(t.includes(needle), `missing: ${needle}`);
   assert.ok(parseYaml(t)['ontology-gate']);
+  assert.ok(!t.includes('git config --global'));
+  assert.equal(parseYaml(t).stages, undefined);
+});
+
+test('a public-path edit in a library without apiFile is gated through its dependents', async () => {
+  const { repoRoot } = makeSyncedRepo('shared-money');
+  const manifestPath = join(repoRoot, '.ontology', 'manifest.json');
+  const manifest = JSON.parse(read(repoRoot, '.ontology/manifest.json'));
+  delete manifest.libraries[0].apiFile;
+  manifest.publishes = [];
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+  sh(repoRoot, ['add', '-A']);
+  sh(repoRoot, ['commit', '-q', '-m', 'drop apiFile']);
+  const base = sh(repoRoot, ['rev-parse', 'HEAD']);
+  writeFileSync(join(repoRoot, 'src', 'money.ts'), 'export {};\n');
+  sh(repoRoot, ['commit', '-q', '-am', 'edit public path']);
+  const head = sh(repoRoot, ['rev-parse', 'HEAD']);
+  const ctx = loadContext(repoRoot);
+  const sharedPr = { repo: { id: 'shared-money', host: 'github', url: 'https://github.com/acme/shared-money.git' }, number: 7 };
+
+  const r = await ciCheck(ctx, { base, head, host: fakeHost({ approvals: ['olivia'] }), pr: sharedPr });
+  assert.equal(r.ok, false, JSON.stringify(r));
+  const row = only(r);
+  assert.equal(row.contractId, 'library:shared-money');
+  assert.equal(row.classification, 'unknown');
+  assert.match(row.reason, /@acme\/billing/);
+
+  const approved = await ciCheck(ctx, { base, head, host: fakeHost({ approvals: ['olivia', 'bob'] }), pr: sharedPr });
+  assert.equal(approved.ok, true, JSON.stringify(approved));
+});
+
+test('a PR that changes the map config fails and the gate keeps using the base config', async () => {
+  const { ctx, base, head } = scenario({
+    mutate: (root) => {
+      const path = join(root, '.ontology', 'config.json');
+      const config = JSON.parse(readFileSync(path, 'utf8'));
+      writeFileSync(path, JSON.stringify({ ...config, mapUrl: 'https://example.com/other-map.git' }));
+    },
+    regenerate: false,
+  });
+  const host = fakeHost({ approvals: ['bob'] });
+  const r = await ciCheck(ctx, { base, head, host, pr });
+  assert.equal(r.ok, false);
+  assert.deepEqual(only(r), { contractId: 'config', classification: null, policy: null, status: 'fail', reason: 'map config changed in this PR; review it separately' });
+  assert.equal(host.calls.length, 0);
+});
+
+test('reformatting the map config without changing it does not fail', async () => {
+  const { ctx, base, head } = scenario({
+    mutate: (root) => {
+      const path = join(root, '.ontology', 'config.json');
+      writeFileSync(path, JSON.stringify(JSON.parse(readFileSync(path, 'utf8')), null, 4));
+    },
+    regenerate: false,
+  });
+  const r = await ciCheck(ctx, { base, head, host: fakeHost(), pr });
+  assert.deepEqual(r, { ok: true, results: [] });
+});
+
+test('cli ci rejects a --host that conflicts with the host declared in the map', async () => {
+  const { repoRoot, base, head } = scenario();
+  const r = await cliRun(repoRoot, ['ci', '--base', base, '--head', head, '--pr', '7', '--host', 'gitlab'], { fetchImpl: ghFetch() });
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /--host gitlab conflicts with host 'github' declared for orders-svc/);
+  const same = await cliRun(repoRoot, ['ci', '--base', base, '--head', head, '--pr', '7', '--host', 'github'], { fetchImpl: ghFetch({ reviews: [{ user: { login: 'bob' }, state: 'APPROVED' }] }) });
+  assert.equal(same.code, 0, same.stdout + same.stderr);
 });
