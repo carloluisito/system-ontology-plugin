@@ -465,3 +465,24 @@ test('relative local mapUrl resolves against the repo root, remote urls are unto
   write('   ');
   assert.throws(() => loadRepoConfig(work), /mapUrl must not be empty/);
 });
+
+test('a local manifest for another repo id or with a foreign contract id is ignored with a warning', () => {
+  const { map, dataDirFn } = setup();
+  const work = workRepo(map);
+  syncMap(map, { dataDirFn });
+  const manifestPath = join(work, '.ontology', 'manifest.json');
+  const original = readJson(manifestPath);
+  const snapshotEntry = loadContext(work, { dataDirFn, now: () => NOW }).snapshot.repos['billing-svc'];
+
+  writeFileSync(manifestPath, stableJson({ ...original, repo: { ...original.repo, id: 'orders-svc' }, consumes: [] }));
+  const renamed = loadContext(work, { dataDirFn, now: () => NOW });
+  assert.deepEqual(renamed.snapshot.repos['billing-svc'], snapshotEntry);
+  assert.match(renamed.warnings.join('\n'), /manifest repo\.id 'orders-svc' does not match 'billing-svc'; using the snapshot entry for billing-svc/);
+
+  const publishes = [...original.publishes, { id: 'orders-svc/orders-api', kind: 'http', sources: ['copy.yaml'], elements: [], policy: 'free', source: 'manual' }];
+  writeFileSync(manifestPath, stableJson({ ...original, publishes }));
+  const foreign = loadContext(work, { dataDirFn, now: () => NOW });
+  assert.deepEqual(foreign.snapshot.repos['billing-svc'], snapshotEntry);
+  assert.equal(foreign.index.policyFor('orders-svc/orders-api'), 'breaking-needs-consumer-ack');
+  assert.match(foreign.warnings.join('\n'), /publishes 'orders-svc\/orders-api' outside 'billing-svc\/'/);
+});

@@ -340,3 +340,28 @@ test('snapshot carries repoHosts from repos.json, including project, and drops r
     'shared-money': { host: 'github', url: 'https://github.com/acme/shared-money.git' },
   });
 });
+
+test('a manifest naming another repo or publishing a foreign contract id is a fetch error and keeps the previous entry', async () => {
+  const dir = mapDir();
+  const first = await aggregate({ mapDir: dir, fetchManifest: fakeManifests(), now });
+  saveSnapshot(dir, first.snapshot);
+
+  const manifests = fixtureManifests();
+  const foreign = structuredClone(manifests['billing-svc']);
+  foreign.publishes.push({ id: 'orders-svc/orders-api', kind: 'http', sources: ['copy.yaml'], elements: [], policy: 'free', source: 'manual' });
+  const renamed = structuredClone(manifests['notify-svc']);
+  renamed.repo.id = 'orders-svc';
+  const second = await aggregate({
+    mapDir: dir,
+    fetchManifest: fakeManifests({ 'billing-svc': { ok: true, manifest: foreign }, 'notify-svc': { ok: true, manifest: renamed } }),
+    now: () => at('11'),
+  });
+  assert.deepEqual(second.errors, []);
+  assert.deepEqual(second.snapshot.fetchErrors.map((e) => [e.repo, e.error]), [
+    ['billing-svc', "manifest publishes 'orders-svc/orders-api' outside 'billing-svc/'"],
+    ['notify-svc', "manifest repo.id 'orders-svc' does not match 'notify-svc'"],
+  ]);
+  assert.deepEqual(second.snapshot.repos['billing-svc'], first.snapshot.repos['billing-svc']);
+  assert.deepEqual(second.snapshot.repos['notify-svc'], first.snapshot.repos['notify-svc']);
+  assert.deepEqual(second.summary.failed, ['billing-svc', 'notify-svc']);
+});

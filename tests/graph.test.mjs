@@ -227,3 +227,12 @@ test('non-object entries in manifest lists are skipped, not fatal', () => {
   assert.equal(idx.libraryById('shared-money').id, 'shared-money');
   assert.equal(idx.teamFor('orders-svc'), null);
 });
+
+test('a contract id published outside its repo prefix cannot shadow the real publisher', () => {
+  const snap = buildFixtureSnapshot({
+    manifests: (m) => m['billing-svc'].publishes.push({ id: 'orders-svc/orders-api', kind: 'http', sources: ['copy.yaml'], elements: [], policy: 'free', source: 'manual' }),
+  });
+  const idx = buildIndex(snap);
+  assert.equal(idx.contract('orders-svc/orders-api').repo, 'orders-svc');
+  assert.equal(idx.policyFor('orders-svc/orders-api'), 'breaking-needs-consumer-ack');
+});
