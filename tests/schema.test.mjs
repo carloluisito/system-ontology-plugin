@@ -152,3 +152,14 @@ test('snapshot validates nested manifests via cross-file ref', () => {
   const r = validate(snap, schema);
   assert.ok(r.errors.some((e) => e.startsWith('/repos/orders-svc/publishes/0/id:')), r.errors.join('\n'));
 });
+
+test('prototype-named keys are treated as ordinary keys', () => {
+  const strict = { type: 'object', properties: { a: { type: 'string' } }, additionalProperties: false };
+  const r = validate(JSON.parse('{"constructor":1,"toString":2,"valueOf":3}'), strict);
+  assert.equal(r.ok, false);
+  assert.equal(r.errors.length, 3, r.errors.join('\n'));
+  const map = { type: 'object', additionalProperties: { type: 'string' } };
+  assert.equal(validate(JSON.parse('{"constructor":1}'), map).ok, false);
+  assert.equal(validate({}, { type: 'object', required: ['constructor'] }).ok, false);
+  assert.equal(validate({}, { type: 'object', properties: { toString: { type: 'string' } } }).ok, true);
+});
