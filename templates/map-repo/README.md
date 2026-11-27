@@ -8,7 +8,7 @@ Central map repo for the `system-ontology` plugin. CI aggregates every listed re
 | `teams.json` | Teams: `id`, `handle`, optional `members`. |
 | `glossary.json` | Concepts, their aliases, and an optional canonical home. |
 | `rules/*.json` | Org-wide rules: `canonicalHomes`, `policies`, `duplication`. Files merge in filename order; arrays are concatenated. |
-| `snapshot.json` | Generated. Manifests, consumer index, teams, glossary, rules, and `fetchErrors`. |
+| `snapshot.json` | Generated. Manifests, consumer index, teams, glossary, rules, `repoHosts`, and `fetchErrors`. |
 
 Replace the example content in each file, then enable the CI job for your host.
 

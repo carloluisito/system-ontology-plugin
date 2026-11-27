@@ -43,7 +43,7 @@ test('aggregates fixture org', async () => {
   assert.equal(snapshot.generatedAt, NOW.toISOString());
   assert.equal(snapshot.mapCommit, undefined);
   const expected = buildFixtureSnapshot();
-  for (const key of ['repos', 'consumerIndex', 'teams', 'glossary', 'rules']) assert.deepEqual(snapshot[key], expected[key], key);
+  for (const key of ['repos', 'consumerIndex', 'teams', 'glossary', 'rules', 'repoHosts']) assert.deepEqual(snapshot[key], expected[key], key);
   assert.deepEqual(snapshot.fetchErrors, []);
 });
 
@@ -325,4 +325,18 @@ test('template README documents token scopes and setup', () => {
   for (const s of ['ONTOLOGY_READ_TOKEN', 'Contents', 'Members', 'read_api', 'read_repository', 'GITLAB_TOKEN', 'Allow Git push requests to the repository']) {
     assert.ok(readme.includes(s), s);
   }
+});
+
+test('snapshot carries repoHosts from repos.json, including project, and drops removed repos', async () => {
+  const dir = mapDir();
+  const repos = readJson(join(dir, 'repos.json')).map((r) => (r.id === 'billing-svc' ? { ...r, url: 'https://ghe.corp.example/acme/billing-svc.git', project: 'acme/billing-svc' } : r));
+  writeFileSync(join(dir, 'repos.json'), stableJson(repos.filter((r) => r.id !== 'notify-svc')));
+  const { snapshot, errors } = await aggregate({ mapDir: dir, fetchManifest: fakeManifests(), now });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(validate(snapshot, loadSchema('snapshot')).errors, []);
+  assert.deepEqual(snapshot.repoHosts, {
+    'billing-svc': { host: 'github', url: 'https://ghe.corp.example/acme/billing-svc.git', project: 'acme/billing-svc' },
+    'orders-svc': { host: 'github', url: 'https://github.com/acme/orders-svc.git' },
+    'shared-money': { host: 'github', url: 'https://github.com/acme/shared-money.git' },
+  });
 });

@@ -75,6 +75,7 @@ export function buildFixtureSnapshot(options = {}) {
     glossary: options.glossary ?? readJson(join(fixtureMap, "glossary.json")),
     rules: options.rules ?? readJson(join(fixtureMap, "rules", "default.json")),
     fetchErrors: options.fetchErrors ?? [],
+    repoHosts: options.repoHosts ?? Object.fromEntries(readJson(join(fixtureMap, 'repos.json')).map(({ id, host, url }) => [id, { host, url }])),
   };
 }
 

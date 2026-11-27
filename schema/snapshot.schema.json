@@ -55,6 +55,33 @@
     "rules": {
       "$ref": "rules.schema.json"
     },
+    "repoHosts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "host": {
+            "type": "string",
+            "enum": [
+              "github",
+              "gitlab",
+              "git"
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    },
     "fetchErrors": {
       "type": "array",
       "items": {

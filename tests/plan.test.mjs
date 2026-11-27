@@ -275,6 +275,7 @@ test('issue mode surfaces a failing gh', async () => {
 test('issue on plain git returns unavailable', async () => {
   const snapshot = buildFixtureSnapshot({
     generatedAt: new Date().toISOString(),
+    repoHosts: {},
     manifests: (m) => { m['billing-svc'].repo.url = 'https://git.internal.example/acme/billing-svc.git'; },
   });
   const { repoRoot, ctx } = ordersCtx({ snapshot });
@@ -288,6 +289,7 @@ test('issue on plain git returns unavailable', async () => {
 test('issue mode infers gitlab from the url host', async () => {
   const snapshot = buildFixtureSnapshot({
     generatedAt: new Date().toISOString(),
+    repoHosts: {},
     manifests: (m) => { m['billing-svc'].repo.url = 'https://gitlab.com/acme/sub/billing-svc.git'; },
   });
   const { repoRoot, ctx } = ordersCtx({ snapshot });
@@ -356,4 +358,65 @@ test('cli plan-exec validates its input and runs a step', () => {
   const refused = runCli(['plan-exec', '2', '--mode', 'branch', '--search', parent], opts);
   assert.equal(refused.code, 1);
   assert.match(refused.stdout, /already exists/);
+  assert.match(refused.stdout, /^note: branches start from the clone's current HEAD; steps in the current repository need a clean tree \(commit or stash first\)$/m);
+  assert.doesNotMatch(ok.stdout, /note:/);
+});
+
+test('issue mode uses the host declared in the snapshot for self-hosted urls', async () => {
+  const ghe = 'https://ghe.corp.example/acme/billing-svc.git';
+  const snapshot = buildFixtureSnapshot({
+    generatedAt: new Date().toISOString(),
+    repoHosts: { 'billing-svc': { host: 'github', url: ghe } },
+    manifests: (m) => { m['billing-svc'].repo.url = ghe; },
+  });
+  const { repoRoot, ctx } = ordersCtx({ snapshot });
+  const plan = buildPlan(ctx, { reports: [breakingReport(ctx, repoRoot)], searchRoots: noRoots() });
+  const calls = [];
+  const execImpl = (cmd, args) => { calls.push([cmd, args]); return { code: 0, stdout: 'https://ghe.corp.example/acme/billing-svc/issues/1\n', stderr: '' }; };
+  assert.equal((await executeStep(ctx, plan, 2, { mode: 'issue', execImpl })).ok, true);
+  assert.equal(calls[0][0], 'gh');
+  assert.equal(calls[0][1][3], 'acme/billing-svc');
+
+  const declaredGit = buildFixtureSnapshot({ generatedAt: new Date().toISOString(), repoHosts: { 'billing-svc': { host: 'git', url: 'https://gitlab.com/acme/billing-svc.git' } } });
+  const other = ordersCtx({ snapshot: declaredGit });
+  const plan2 = buildPlan(other.ctx, { reports: [breakingReport(other.ctx, other.repoRoot)], searchRoots: noRoots() });
+  assert.equal((await executeStep(other.ctx, plan2, 2, { mode: 'issue', execImpl })).detail, 'issue drafting unavailable on plain git');
+  assert.equal(calls.length, 1);
+});
+
+test('consumer files match HTTP path tokens inside prefixed urls and keep word boundaries for names', () => {
+  const { ctx } = ordersCtx();
+  const parent = tmpDir('so-parent-');
+  const billing = sibling(parent, 'billing-svc');
+  mkdirSync(join(billing, 'src'));
+  writeFileSync(join(billing, 'src', 'client.js'), 'fetch("/api/orders/{id}");\n');
+  writeFileSync(join(billing, 'src', 'other.js'), 'fetch("/api/orders/{identifier}");\n');
+  sh(billing, ['add', '-A']);
+  sh(billing, ['commit', '-q', '-m', 'client']);
+  const report = {
+    contractId: 'orders-svc/orders-api', kind: 'http', classification: 'breaking',
+    changes: [{ element: 'GET /orders/{id}', change: 'breaking', rule: 'removed-operation', detail: '', affects: [] }],
+    consumers: [{ repo: 'billing-svc', service: 'billing', team: null }], sources: [SPEC],
+  };
+  const plan = buildPlan(ctx, { reports: [report], searchRoots: [parent] });
+  const { files } = plan.steps.find((s) => s.role === 'consumer');
+  assert.ok(files.includes('src/client.js'));
+  assert.ok(!files.includes('src/other.js'));
+});
+
+test('branch hash ignores clone contents and team data', () => {
+  const { repoRoot, ctx } = ordersCtx();
+  const report = breakingReport(ctx, repoRoot);
+  const parent = tmpDir('so-parent-');
+  const billing = sibling(parent, 'billing-svc');
+  const bare = buildPlan(ctx, { reports: [report], searchRoots: noRoots() });
+  writeFileSync(join(billing, 'client.txt'), 'currency');
+  sh(billing, ['add', '-A']);
+  sh(billing, ['commit', '-q', '-m', 'migrate']);
+  const withFiles = buildPlan(ctx, { reports: [report], searchRoots: [parent] });
+  assert.ok(withFiles.steps[1].files.includes('client.txt'));
+  assert.notDeepEqual(bare, withFiles);
+  assert.equal(planHash(bare), planHash(withFiles));
+  const renamed = { ...withFiles, steps: withFiles.steps.map((s) => ({ ...s, action: `${s.action}!` })) };
+  assert.notEqual(planHash(renamed), planHash(withFiles));
 });
