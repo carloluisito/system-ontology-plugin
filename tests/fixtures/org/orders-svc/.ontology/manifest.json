@@ -1,0 +1,73 @@
+{
+  "consumes": [],
+  "dependsOn": [
+    {
+      "ecosystem": "npm",
+      "library": "shared-money",
+      "package": "@acme/money",
+      "service": "orders",
+      "source": "extracted"
+    }
+  ],
+  "elementSchemas": {
+    "GET /orders/{id}": [
+      "Order"
+    ],
+    "POST /orders": [
+      "NewOrder",
+      "Order"
+    ],
+    "event:OrderPlaced": [
+      "OrderPlaced"
+    ]
+  },
+  "owners": [
+    {
+      "owners": [
+        "@acme/orders"
+      ],
+      "pattern": "*"
+    }
+  ],
+  "publishes": [
+    {
+      "elements": [
+        "GET /orders/{id}",
+        "POST /orders"
+      ],
+      "id": "orders-svc/orders-api",
+      "kind": "http",
+      "service": "orders",
+      "source": "extracted",
+      "sources": [
+        "api/openapi.yaml"
+      ]
+    },
+    {
+      "elements": [
+        "event:OrderPlaced"
+      ],
+      "id": "orders-svc/order-events",
+      "kind": "event",
+      "service": "orders",
+      "source": "extracted",
+      "sources": [
+        "events/order-placed.schema.json"
+      ]
+    }
+  ],
+  "repo": {
+    "id": "orders-svc",
+    "kind": "service",
+    "url": "https://github.com/acme/orders-svc.git"
+  },
+  "schemaVersion": 1,
+  "services": [
+    {
+      "id": "orders",
+      "owners": [
+        "@acme/orders"
+      ]
+    }
+  ]
+}

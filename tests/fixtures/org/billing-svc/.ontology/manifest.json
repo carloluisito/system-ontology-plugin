@@ -1,0 +1,75 @@
+{
+  "consumes": [
+    {
+      "contract": "orders-svc/orders-api",
+      "service": "billing",
+      "source": "manual",
+      "uses": [
+        "GET /orders/{id}"
+      ]
+    },
+    {
+      "contract": "orders-svc/order-events",
+      "service": "billing",
+      "source": "manual",
+      "uses": [
+        "event:OrderPlaced"
+      ]
+    }
+  ],
+  "dependsOn": [
+    {
+      "ecosystem": "maven",
+      "library": "shared-money",
+      "package": "com.acme:money",
+      "service": "billing",
+      "source": "extracted"
+    }
+  ],
+  "elementSchemas": {
+    "rpc:InvoiceService.GetInvoice": [
+      "GetInvoiceRequest",
+      "Invoice",
+      "LineItem"
+    ]
+  },
+  "owners": [
+    {
+      "owners": [
+        "@acme/billing"
+      ],
+      "pattern": "*"
+    }
+  ],
+  "publishes": [
+    {
+      "elements": [
+        "message:GetInvoiceRequest",
+        "message:Invoice",
+        "message:LineItem",
+        "rpc:InvoiceService.GetInvoice"
+      ],
+      "id": "billing-svc/invoice-rpc",
+      "kind": "grpc",
+      "service": "billing",
+      "source": "extracted",
+      "sources": [
+        "proto/invoice.proto"
+      ]
+    }
+  ],
+  "repo": {
+    "id": "billing-svc",
+    "kind": "service",
+    "url": "https://github.com/acme/billing-svc.git"
+  },
+  "schemaVersion": 1,
+  "services": [
+    {
+      "id": "billing",
+      "owners": [
+        "@acme/billing"
+      ]
+    }
+  ]
+}

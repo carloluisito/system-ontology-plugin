@@ -1,0 +1,52 @@
+{
+  "consumes": [],
+  "dependsOn": [],
+  "elementSchemas": {},
+  "libraries": [
+    {
+      "apiFile": "api.json",
+      "id": "shared-money",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "@acme/money"
+        },
+        {
+          "ecosystem": "maven",
+          "name": "com.acme:money"
+        }
+      ],
+      "publicPaths": [
+        "src/**"
+      ]
+    }
+  ],
+  "owners": [
+    {
+      "owners": [
+        "@acme/platform"
+      ],
+      "pattern": "*"
+    }
+  ],
+  "publishes": [
+    {
+      "elements": [
+        "symbol:formatMoney",
+        "symbol:parseMoney"
+      ],
+      "id": "shared-money/money-api",
+      "kind": "lib-api",
+      "source": "extracted",
+      "sources": [
+        "api.json"
+      ]
+    }
+  ],
+  "repo": {
+    "id": "shared-money",
+    "kind": "shared-lib",
+    "url": "https://github.com/acme/shared-money.git"
+  },
+  "schemaVersion": 1
+}

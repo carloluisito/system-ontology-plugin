@@ -1,0 +1,42 @@
+{
+  "consumes": [
+    {
+      "contract": "orders-svc/order-events",
+      "service": "notify",
+      "source": "manual"
+    },
+    {
+      "contract": "billing-svc/invoice-rpc",
+      "service": "notify",
+      "source": "manual",
+      "uses": [
+        "rpc:InvoiceService.GetInvoice"
+      ]
+    }
+  ],
+  "dependsOn": [],
+  "elementSchemas": {},
+  "owners": [
+    {
+      "owners": [
+        "@acme/notify"
+      ],
+      "pattern": "*"
+    }
+  ],
+  "publishes": [],
+  "repo": {
+    "id": "notify-svc",
+    "kind": "service",
+    "url": "https://github.com/acme/notify-svc.git"
+  },
+  "schemaVersion": 1,
+  "services": [
+    {
+      "id": "notify",
+      "owners": [
+        "@acme/notify"
+      ]
+    }
+  ]
+}
