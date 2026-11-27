@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { clearAcks, hasAck, recordAck } from '../lib/acks.mjs';
 import { ask } from '../lib/ask.mjs';
 import { loadContext } from '../lib/cache.mjs';
 import { diffContract } from '../lib/diff/index.mjs';
+import { readFileAtRef } from '../lib/git.mjs';
 import { impactForContract, impactForFile, impactForWorkingTree } from '../lib/impact.mjs';
 import { readJson } from '../lib/json.mjs';
 import { where } from '../lib/where.mjs';
@@ -367,4 +369,82 @@ test('cli exits 2 without a config and 1 without a cached snapshot', () => {
   const r = runCli(['impact'], { cwd: unsynced });
   assert.equal(r.code, 1);
   assert.match(r.stderr, /warning: no map snapshot in the local cache/);
+});
+
+function git(cwd, args) {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+}
+
+test('a renamed contract file is reported as the old path removed', () => {
+  const { repoRoot, ctx } = ordersCtx();
+  git(repoRoot, ['mv', ORDERS_SPEC, 'api/openapi2.yaml']);
+  const reports = impactForWorkingTree(ctx);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].contractId, 'orders-svc/orders-api');
+  assert.equal(reports[0].classification, 'breaking');
+  assert.ok(reports[0].changes.some((c) => c.rule === 'removed-operation'));
+  assert.deepEqual(repos(reports[0]), ['billing-svc']);
+});
+
+test('readFileAtRef tells a missing path from a git failure', () => {
+  const repo = makeRepo('orders-svc');
+  assert.equal(readFileAtRef(repo, 'HEAD', 'README.md').status, 'ok');
+  assert.match(readFileAtRef(repo, 'HEAD', 'README.md').text, /orders-svc/);
+  assert.deepEqual(readFileAtRef(repo, 'HEAD', 'nope/missing.yaml'), { status: 'missing' });
+  assert.deepEqual(readFileAtRef(repo, 'no-such-ref', 'README.md'), { status: 'error' });
+});
+
+test('an unreadable base version is unknown, not additive', () => {
+  const { ctx } = ordersCtx();
+  const report = impactForFile(ctx, ORDERS_SPEC, { base: 'no-such-ref' });
+  assert.equal(report.classification, 'unknown');
+  assert.equal(report.error, 'could not read base version');
+  assert.deepEqual(repos(report), ['billing-svc']);
+});
+
+test('a contract file that is absent at the base is additive', () => {
+  const { repoRoot, ctx } = ordersCtx();
+  const text = read(repoRoot, ORDERS_SPEC);
+  git(repoRoot, ['rm', '-q', ORDERS_SPEC]);
+  git(repoRoot, ['commit', '-q', '-m', 'drop spec']);
+  write(repoRoot, ORDERS_SPEC, text);
+  const report = impactForFile(ctx, ORDERS_SPEC);
+  assert.equal(report.classification, 'additive');
+  assert.equal(report.error, undefined);
+});
+
+test('cli impact warns and exits 1 when the changed files cannot be listed', () => {
+  const { repoRoot } = makeSyncedRepo('orders-svc');
+  rmSync(join(repoRoot, '.git'), { recursive: true, force: true });
+  git(repoRoot, ['init', '-q']);
+  const withUntracked = runCli(['impact'], { cwd: repoRoot });
+  assert.equal(withUntracked.code, 0, withUntracked.stderr);
+  assert.match(withUntracked.stderr, /warning: could not list changed files/);
+  assert.match(withUntracked.stdout, /note: could not read base version/);
+
+  rmSync(join(repoRoot, ORDERS_SPEC));
+  rmSync(join(repoRoot, 'events'), { recursive: true });
+  const r = runCli(['impact'], { cwd: repoRoot });
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /warning: could not list changed files/);
+  assert.match(r.stdout, /could not determine the working tree changes/);
+  assert.ok(!r.stdout.includes('no contract changes'));
+  write(repoRoot, ORDERS_SPEC, 'openapi: 3.0.3\npaths: {}\n');
+  const byPath = JSON.parse(runCli(['impact', ORDERS_SPEC, '--json'], { cwd: repoRoot }).stdout);
+  assert.equal(byPath[0].classification, 'unknown');
+  assert.equal(byPath[0].error, 'could not read base version');
+});
+
+test('cli where treats dotted identifiers as text and existing files as paths', () => {
+  const { repoRoot } = makeSyncedRepo('orders-svc');
+  const text = runCli(['where', 'Money.format'], { cwd: repoRoot });
+  assert.equal(text.code, 0, text.stderr);
+  assert.match(text.stdout, /home: shared-money src/);
+  assert.equal(hasAck(repoRoot, 'Money.format', 'where'), false);
+
+  const file = runCli(['where', 'README.md'], { cwd: repoRoot });
+  assert.equal(file.code, 0, file.stderr);
+  assert.match(file.stdout, /no canonical home found for README.md/);
+  assert.equal(hasAck(repoRoot, 'README.md', 'where'), true);
 });
