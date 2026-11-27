@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { git, showFile } from '../lib/git.mjs';
-import { readJson, sha256, writeJsonStable } from '../lib/json.mjs';
+import { parseJson, readJson, sha256, stripBom, writeJsonStable } from '../lib/json.mjs';
 import { dataDir, findRepoRoot, gitDir, matchGlob, toPosix, toRepoRelative } from '../lib/paths.mjs';
-import { makeRepo, tmpDir } from './helpers.mjs';
+import { makeRepo, pluginRoot, tmpDir } from './helpers.mjs';
 
 test('writeJsonStable sorts keys', () => {
   const file = join(tmpDir(), 'nested', 'out.json');
@@ -126,4 +126,20 @@ test('showFile reads a committed file and returns null for missing path', () => 
   assert.match(showFile(repo, 'HEAD', 'README.md'), /orders-svc/);
   assert.equal(showFile(repo, 'HEAD', 'nope/missing.yaml'), null);
   assert.equal(showFile(repo, 'no-such-ref', 'README.md'), null);
+});
+
+test('parseJson and stripBom drop one leading byte-order mark', () => {
+  assert.deepEqual(parseJson('\uFEFF{"a":1}'), { a: 1 });
+  assert.equal(stripBom('\uFEFFx\uFEFF'), 'x\uFEFF');
+  assert.throws(() => parseJson('\uFEFF\uFEFF{}'));
+});
+
+test('lib sources never embed a literal byte-order mark; BOM handling goes through json.mjs', () => {
+  const libDir = join(pluginRoot, 'lib');
+  const files = readdirSync(libDir, { recursive: true }).filter((f) => String(f).endsWith('.mjs'));
+  for (const file of files) {
+    const text = readFileSync(join(libDir, file), 'utf8');
+    assert.ok(!text.includes('\uFEFF'), `${file}: literal BOM character`);
+    if (!String(file).endsWith('json.mjs')) assert.ok(!text.includes('\uFEFF'), `${file}: use stripBom/parseJson from json.mjs`);
+  }
 });
