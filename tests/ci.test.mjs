@@ -317,6 +317,19 @@ test('a PR that changes formerly on an existing contract fails for review', asyn
   assert.deepEqual(r.results.filter((x) => x.status === 'fail').map((x) => [x.contractId, x.reason]), [[CONTRACT, 'contract identity/policy changed in this PR; review it separately']]);
 });
 
+test('a PR whose manifest names another repo id or a foreign contract id fails', async () => {
+  for (const fn of [(m) => (m.repo.id = 'billing-svc'), (_, c) => (c.id = 'billing-svc/orders-api')]) {
+    const { ctx, base, head } = headManifestScenario(fn);
+    const host = fakeHost({ approvals: ['bob'] });
+    const r = await ciCheck(ctx, { base, head, host, pr });
+    assert.equal(r.ok, false, JSON.stringify(r));
+    const row = only(r);
+    assert.equal(row.contractId, 'manifest');
+    assert.match(row.reason, /does not match 'orders-svc'|outside 'orders-svc\/'/);
+    assert.equal(host.calls.length, 0);
+  }
+});
+
 test('a policy made stricter in the head manifest applies to the PR', async () => {
   const { ctx, base, head } = headManifestScenario((_, c) => (c.policy = 'breaking-forbidden'));
   const r = await ciCheck(ctx, { base, head, host: fakeHost({ approvals: ['bob'] }), pr });
