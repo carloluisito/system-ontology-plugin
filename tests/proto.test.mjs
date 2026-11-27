@@ -22,7 +22,13 @@ test('parses fixture', () => {
   assert.deepEqual(Object.keys(p.messages), ['GetInvoiceRequest', 'Invoice', 'LineItem']);
   assert.deepEqual(p.messages.Invoice.fields[0], { name: 'id', number: 1, type: 'string', label: null });
   assert.deepEqual(p.messages.Invoice.fields[5], { name: 'lines', number: 6, type: 'LineItem', label: 'repeated' });
-  assert.deepEqual(p.enums.Status, ['STATUS_UNSPECIFIED', 'OPEN', 'PAID', 'VOID']);
+  assert.deepEqual(p.enums.Status, [
+    { name: 'STATUS_UNSPECIFIED', number: 0 },
+    { name: 'OPEN', number: 1 },
+    { name: 'PAID', number: 2 },
+    { name: 'VOID', number: 3 },
+  ]);
+  assert.equal(p.messages.Invoice.fields[4].type, 'Status');
 });
 
 test('CRLF parse equals LF', () => {
@@ -70,9 +76,10 @@ test('parser handles nesting, oneof, maps, proto2 labels, groups, options and co
     ['by_key', 3, 'map<string,Outer.Inner>', null],
     ['s', 4, 'string', null],
     ['n', 5, 'int32', null],
-    ['result', 6, 'Result', 'optional'],
+    ['result', 6, 'Outer.Result', 'optional'],
   ]);
-  assert.deepEqual(p.enums, { 'Outer.Inner.Kind': ['A', 'B'] });
+  assert.deepEqual(p.enums, { 'Outer.Inner.Kind': [{ name: 'A', number: 0 }, { name: 'B', number: 1 }] });
+  assert.equal(p.messages['Outer.Inner'].fields[1].type, 'Outer.Inner.Kind');
   assert.deepEqual(p.services.S.rpcs, [
     { name: 'A', input: 'Outer', output: 'Outer', outputStream: true },
     { name: 'B', input: 'Outer', output: 'Outer', inputStream: true },
@@ -206,4 +213,44 @@ test('swapped field numbers report each renumber', () => {
     ['field-renumbered', 'message:M.a'],
     ['field-renumbered', 'message:M.b'],
   ]);
+});
+
+test('equivalent type spellings compare equal (scope-relative and package-relative)', () => {
+  const nested = (ref) => `package p; message I { string x = 1; } message O { message I { string y = 1; } ${ref} i = 1; }`;
+  assert.deepEqual(diffProto(parseProto(nested('I')), parseProto(nested('O.I'))), []);
+  assert.deepEqual(diffProto(parseProto(nested('I')), parseProto(nested('p.O.I'))), []);
+  assert.equal(parseProto(nested('I')).messages.O.fields[0].type, 'O.I');
+  assert.equal(parseProto(nested('.p.I')).messages.O.fields[0].type, 'I');
+
+  const rpc = (ref) => `package a.b; message X { string v = 1; } service S { rpc R(${ref}) returns (X); }`;
+  assert.deepEqual(diffProto(parseProto(rpc('X')), parseProto(rpc('b.X'))), []);
+  assert.deepEqual(diffProto(parseProto(rpc('X')), parseProto(rpc('a.b.X'))), []);
+  assert.equal(parseProto(rpc('b.X')).services.S.rpcs[0].input, 'X');
+  assert.equal(diffProto(parseProto(rpc('X')), parseProto(rpc('X').replace('R(X)', 'R(Y)').replace('message X', 'message Y { string v = 1; } message X'))).length, 1);
+});
+
+test('enum value renumbered is breaking', () => {
+  const enumOf = (n) => `message M { E e = 1; } enum E { A = 0; B = ${n}; }`;
+  const changes = diffProto(parseProto(enumOf(1)), parseProto(enumOf(2)));
+  assert.deepEqual(changes.map(strip), [{ rule: 'field-renumbered', change: 'breaking', element: 'enum:E.B', affects: [] }]);
+  assert.match(changes[0].detail, /1 to 2/);
+});
+
+test('package change is breaking and affects every rpc', () => {
+  const changes = diff(withReplace('package acme.billing;', 'package acme.invoicing;'));
+  assert.deepEqual(changes.map(strip), [{ rule: 'package-changed', change: 'breaking', element: 'package', affects: [GET] }]);
+  const added = diffProto(parseProto('message M { string a = 1; }'), parseProto('package p; message M { string a = 1; }'));
+  assert.deepEqual(added.map((c) => [c.rule, c.element]), [['package-changed', 'package']]);
+});
+
+test('names colliding with Object.prototype do not crash the diff', () => {
+  const src = (extra) => `message constructor { string toString = 1; ${extra} } enum hasOwnProperty { valueOf = 0; } service __proto__ { rpc toString(constructor) returns (constructor); }`;
+  assert.deepEqual(diffProto(parseProto(src('')), parseProto(src(''))), []);
+  const changes = diffProto(parseProto(src('')), parseProto(src('string isPrototypeOf = 2;')));
+  assert.deepEqual(changes.map(strip), [
+    { rule: 'added-field', change: 'additive', element: 'message:constructor.isPrototypeOf', affects: ['rpc:__proto__.toString'] },
+  ]);
+  const gone = diffProto(parseProto(src('')), parseProto('message other { string a = 1; }'));
+  assert.ok(gone.some((c) => c.rule === 'removed-message' && c.element === 'message:constructor'));
+  assert.ok(gone.some((c) => c.rule === 'removed-field' && c.element === 'enum:hasOwnProperty.valueOf'));
 });
