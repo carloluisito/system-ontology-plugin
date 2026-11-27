@@ -12,26 +12,13 @@ Arguments: $ARGUMENTS
 
 Run the impact analysis. With no argument it covers every contract file changed in the working tree; with a file path or a contract id (`<repo-id>/<contract-name>`) it covers just that one.
 
-```
-node "${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs" impact "<argument>" --json
-```
-
-Put the argument in double quotes (escape any `"`, `---
-name: impact
-description: Report which consumers a change to a published contract (OpenAPI, proto, event schema, shared library API) would break, with the diff classified as breaking, additive or neutral.
-when_to_use: Use before editing or after editing a contract source file, when the guard blocks an edit and asks for an impact report, when asked who is affected by an API, event or library change, or when reviewing a diff that touches api, proto, schema or library public files.
-argument-hint: "[file-or-contract-id]"
-allowed-tools: Bash(node *), Read
----
-
-# Impact
-
-Arguments: $ARGUMENTS
-
-Run the impact analysis. With no argument it covers every contract file changed in the working tree; with a file path or a contract id (`<repo-id>/<contract-name>`) it covers just that one.
+With no argument, run:
 
 ```
- and backtick), or leave it out entirely when none was given; never pass an empty string.
+node "${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs" impact --json
+```
+
+With an argument, run the same command with the user's argument added as one double-quoted word before `--json`, for example `impact "api/openapi.yaml" --json`. Escape any double quote, `$` and backtick inside the quotes. Never pass an empty string.
 
 The output is a JSON array of reports (empty when no contract changed). Running this command also records that the impact was reviewed for each contract source file, which lifts the guard's block on that file for 12 hours.
 

@@ -147,3 +147,23 @@ test('skills have valid frontmatter', () => {
     assert.ok(text.includes('"${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs"'), `${name}: must call the CLI through CLAUDE_PLUGIN_ROOT`);
   }
 });
+
+test('skills are well formed: one frontmatter block, balanced fences, no placeholder in runnable lines', () => {
+  const dir = join(pluginRoot, 'skills');
+  for (const name of readdirSync(dir)) {
+    const lines = readFileSync(join(dir, name, 'SKILL.md'), 'utf8').split(/\r?\n/);
+    assert.equal(lines[0], '---', `${name}: must start with a frontmatter delimiter`);
+    assert.equal(lines.filter((l) => l === '---').length, 2, `${name}: exactly one frontmatter block`);
+    assert.ok(lines.indexOf('---', 1) > 1, `${name}: empty frontmatter`);
+
+    const fences = lines.filter((l) => l.startsWith('```'));
+    assert.equal(fences.length % 2, 0, `${name}: unbalanced code fences`);
+
+    let inFence = false;
+    for (const line of lines) {
+      if (line.startsWith('```')) inFence = !inFence;
+      else if (inFence) assert.ok(!line.includes('<argument>'), `${name}: literal <argument> in a code fence`);
+    }
+  }
+  assert.match(readFileSync(join(pluginRoot, 'skills', 'plan', 'SKILL.md'), 'utf8'), /--search/);
+});
