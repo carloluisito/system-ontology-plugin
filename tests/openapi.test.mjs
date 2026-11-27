@@ -250,3 +250,112 @@ test('rollup picks the strongest classification', () => {
   assert.equal(rollup([{ change: 'neutral' }, { change: 'additive' }]), 'additive');
   assert.equal(rollup([{ change: 'additive' }, { change: 'breaking' }]), 'breaking');
 });
+
+const getResponse = (s) => s.paths['/orders/{id}'].get.responses[200].content['application/json'];
+const postBody = (s) => s.paths['/orders'].post.requestBody;
+const summary = (changes) => changes.map((c) => [c.rule, c.change, c.element, c.affects]);
+
+test('operation root: response ref swapped to a different schema is compared structurally', () => {
+  const withInvoice = (mut = () => {}) => mutated((s) => {
+    s.components.schemas.Invoice = { type: 'object', required: ['id'], properties: { id: { type: 'string' }, lines: { type: 'array' } } };
+    mut(s);
+  });
+  const changes = diffOpenApi(withInvoice(), withInvoice((s) => { getResponse(s).schema = { $ref: '#/components/schemas/Invoice' }; }));
+  assert.ok(changes.length > 0);
+  assert.ok(changes.every((c) => c.element.startsWith(`schema:${GET}#response.200.`) && c.affects.length === 1 && c.affects[0] === GET));
+  assert.ok(changes.some((c) => c.rule === 'removed-field' && c.element.endsWith('.total')));
+  assert.equal(rollup(changes), 'breaking');
+});
+
+test('operation root: request body swapped to an inline schema', () => {
+  const changes = diffOpenApi(load(), mutated((s) => {
+    postBody(s).content['application/json'].schema = { type: 'object', required: ['zzz'], properties: { zzz: { type: 'string' } } };
+  }));
+  assert.deepEqual(summary(changes), [
+    ['removed-field', 'breaking', `schema:${POST}#request.items`, [POST]],
+    ['new-required-request-field', 'breaking', `schema:${POST}#request.zzz`, [POST]],
+  ]);
+});
+
+test('operation root: request body removed is breaking, newly required body is breaking', () => {
+  assert.deepEqual(summary(diffOpenApi(load(), mutated((s) => { delete postBody(s).content; delete postBody(s).required; delete s.paths['/orders'].post.requestBody; }))), [
+    ['removed-field', 'breaking', `schema:${POST}#request`, [POST]],
+  ]);
+  const optional = mutated((s) => { postBody(s).required = false; });
+  assert.deepEqual(summary(diffOpenApi(optional, load())), [
+    ['new-required-request-field', 'breaking', `schema:${POST}#request`, [POST]],
+  ]);
+  const without = mutated((s) => { delete s.paths['/orders'].post.requestBody; });
+  assert.deepEqual(summary(diffOpenApi(without, load())), [
+    ['new-required-request-field', 'breaking', `schema:${POST}#request`, [POST]],
+  ]);
+});
+
+test('operation root: response status removed or added', () => {
+  const changes = diffOpenApi(load(), mutated((s) => {
+    const get = s.paths['/orders/{id}'].get;
+    get.responses[204] = { description: 'No content' };
+    delete get.responses[200];
+  }));
+  assert.deepEqual(summary(changes), [['removed-field', 'breaking', `schema:${GET}#response.200`, [GET]]]);
+  const added = diffOpenApi(mutated((s) => { delete s.paths['/orders/{id}'].get.responses[200]; }), load());
+  assert.deepEqual(summary(added), [['added-optional-field', 'additive', `schema:${GET}#response.200`, [GET]]]);
+});
+
+test('renaming a schema (refs updated) still reports field changes through the operation', () => {
+  const renamed = mutated((s) => {
+    s.components.schemas.Order2 = s.components.schemas.Order;
+    delete s.components.schemas.Order;
+    delete s.components.schemas.Order2.properties.currency;
+    getResponse(s).schema = { $ref: '#/components/schemas/Order2' };
+    s.paths['/orders'].post.responses[201].content['application/json'].schema = { $ref: '#/components/schemas/Order2' };
+  });
+  assert.deepEqual(summary(diffOpenApi(load(), renamed)), [
+    ['removed-field', 'breaking', `schema:${GET}#response.200.currency`, [GET]],
+    ['removed-field', 'breaking', `schema:${POST}#response.201.currency`, [POST]],
+  ]);
+});
+
+test('identical refs are not double reported through the operation', () => {
+  const changes = diffOpenApi(load(), mutated((s) => { delete order(s).properties.currency; }));
+  assert.deepEqual(changes.map((c) => c.element), ['schema:Order.currency']);
+});
+
+test('different but structurally identical refs are not a change', () => {
+  const withMoney = (name) => mutated((s) => {
+    s.components.schemas.Money = { type: 'object', properties: { amount: { type: 'number' } } };
+    s.components.schemas.MoneyV2 = { type: 'object', properties: { amount: { type: 'number' } } };
+    order(s).properties.price = { $ref: `#/components/schemas/${name}` };
+  });
+  assert.deepEqual(diffOpenApi(withMoney('Money'), withMoney('MoneyV2')), []);
+  const changed = mutated((s) => { delete s.components.schemas.MoneyV2.properties.amount; }, withMoney('MoneyV2'));
+  assert.deepEqual(summary(diffOpenApi(withMoney('Money'), changed)).map((r) => r.slice(0, 3)), [
+    ['removed-field', 'breaking', 'schema:MoneyV2.amount'],
+    ['removed-field', 'breaking', 'schema:Order.price.amount'],
+  ]);
+});
+
+test('parameter schema changes are diffed as request changes', () => {
+  const typed = (type) => mutated((s) => { s.paths['/orders/{id}'].get.parameters[0].schema.type = type; });
+  assert.deepEqual(summary(diffOpenApi(load(), typed('integer'))), [
+    ['type-changed', 'breaking', `param:${GET}.path.id`, [GET]],
+  ]);
+  const enumed = (values) => mutated((s) => { s.paths['/orders/{id}'].get.parameters[0].schema.enum = values; });
+  assert.deepEqual(summary(diffOpenApi(enumed(['a', 'b']), enumed(['a']))).map((r) => r.slice(0, 3)), [
+    ['enum-narrowed', 'breaking', `param:${GET}.path.id`],
+  ]);
+});
+
+test('renaming a path template variable keeps the operation', () => {
+  const renamed = mutated((s) => {
+    s.paths['/orders/{orderId}'] = s.paths['/orders/{id}'];
+    delete s.paths['/orders/{id}'];
+    s.paths['/orders/{orderId}'].get.parameters[0].name = 'orderId';
+  });
+  assert.deepEqual(diffOpenApi(load(), renamed), []);
+  assert.deepEqual(extractOpenApi(renamed).elements, ['GET /orders/{orderId}', POST]);
+  const alsoChanged = mutated((s) => { delete order(s).properties.currency; }, renamed);
+  assert.deepEqual(summary(diffOpenApi(load(), alsoChanged)), [
+    ['removed-field', 'breaking', 'schema:Order.currency', ['GET /orders/{orderId}', POST]],
+  ]);
+});
