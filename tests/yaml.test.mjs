@@ -260,3 +260,17 @@ test('error message names the line', () => {
 test('single-quoted scalars keep backslashes literally', () => {
   assert.deepEqual(parseYaml(String.raw`p: '^\d+$'`), { p: String.raw`^\d+$` });
 });
+
+test('keep-chomped block scalar as the last node does not gain a newline', () => {
+  assert.equal(parseYaml('a: |+\n  x\n').a, 'x\n');
+  assert.equal(parseYaml('a: |+\n  x\n\n').a, 'x\n\n');
+  assert.equal(parseYaml('a: |+\n  x').a, 'x\n');
+  assert.equal(parseYaml('a: >+\n  x\n  y\n').a, 'x y\n');
+  assert.equal(parseYaml('a: >+\n  x\n\n').a, 'x\n\n');
+  assert.equal(parseYaml('a: |+\n  x\n\nb: 1\n').a, 'x\n\n');
+});
+
+test('out-of-range unicode escape throws YamlUnsupportedError', () => {
+  unsupported(String.raw`a: "\UFFFFFFFF"`, 'syntax', 1);
+  assert.equal(parseYaml(String.raw`a: "\U0001F600"`).a, '\u{1F600}');
+});
