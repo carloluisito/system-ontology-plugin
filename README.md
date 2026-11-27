@@ -167,8 +167,6 @@ Plain git hosts have no PR API. There, `ci` still checks drift and classifies ch
 
 ## Network calls
 
-Nothing else touches the network.
-
 | When | Call | Triggered by |
 | --- | --- | --- |
 | Session start (hook, 10s cap) and `ontology sync` | `git fetch --depth 1` or `git clone --depth 1` of the map URL from `.ontology/config.json`. The transport allowlist is `https`, `http`, `ssh`, `git` and `file`; `ext::` and similar command-running transports are refused. Prompts are disabled. Failure is non-fatal. | The hook and you |
@@ -177,6 +175,8 @@ Nothing else touches the network.
 | `ci` | GitHub or GitLab API: PR or MR reviews and approvals, labels and body, team or group members | The service repo's CI |
 | CI templates | `git clone` of this plugin at the pinned tag; `repository_dispatch` or a pipeline trigger to the map repo | CI |
 | `plan-exec --mode issue` | `gh issue create` or `glab issue create`, after you approve that repo | You, per repo |
+
+Nothing outside this table touches the network.
 
 The guard, the MCP server, `impact`, `where`, `ask` and `plan` read local files and the cache only. `plan-exec --mode branch` runs local git only.
 
