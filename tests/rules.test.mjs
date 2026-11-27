@@ -181,3 +181,9 @@ test('symbolOnly names match library symbols exactly but never concepts', () => 
   assert.equal(sym.kind, 'symbol');
   assert.deepEqual(matchMeaning('orders-svc', ['priceTotal'], ctx).map((m) => m.id), ['money']);
 });
+
+test('declaredNames needs a separator after function and reads const enums by their name', () => {
+  assert.deepEqual(declaredNames('functionality(1);\nfunctionFoo();', 'src/a.ts'), []);
+  assert.deepEqual(declaredNames('function foo() {}\nfunction* gen() {}\nfunction *star() {}\nexport async function   spaced() {}', 'src/a.ts'), ['foo', 'gen', 'star', 'spaced']);
+  assert.deepEqual(declaredNames('export const enum Currency { A }\nconst enumValues = [];', 'src/a.ts'), ['Currency', 'enumValues']);
+});
