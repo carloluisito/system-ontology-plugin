@@ -211,3 +211,19 @@ test('user-controlled ids cannot reach the prototype', () => {
   assert.equal(Object.hasOwn(index, '__proto__'), true);
   assert.deepEqual(index.__proto__, [{ repo: 'billing-svc', service: 'billing' }]);
 });
+
+test('non-object entries in manifest lists are skipped, not fatal', () => {
+  const m = fixtureManifests();
+  m['billing-svc'].consumes.push(null, 7, 'x');
+  m['billing-svc'].dependsOn.push(null);
+  m['orders-svc'].publishes.push(null);
+  m['shared-money'].libraries.push(null);
+  m['shared-money'].libraries[0].packages.push(null);
+  m['orders-svc'].owners.push(null);
+  const snapshot = { ...buildFixtureSnapshot({ manifests: () => {} }), repos: m, consumerIndex: buildConsumerIndex(m), teams: [null] };
+  const idx = buildIndex(snapshot);
+  assert.deepEqual(repos(idx.consumersOf('orders-svc/orders-api')), ['billing-svc']);
+  assert.equal(idx.contractForSource('orders-svc', 'api/openapi.yaml').id, 'orders-svc/orders-api');
+  assert.equal(idx.libraryById('shared-money').id, 'shared-money');
+  assert.equal(idx.teamFor('orders-svc'), null);
+});

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildIndex } from '../lib/graph.mjs';
-import { extractDeclarations, matchMeaning, newDeclarations, terms } from '../lib/meaning.mjs';
+import { declaredNames, extractDeclarations, isTestPath, matchMeaning, newDeclarations, terms } from '../lib/meaning.mjs';
 import { canonicalHomeFor, duplicationFor } from '../lib/rules.mjs';
 import { buildFixtureSnapshot } from './helpers.mjs';
 
@@ -157,4 +157,27 @@ test('results are deduped by kind and id, and sorted', () => {
   const m = matchMeaning('orders-svc', ['priceTag', 'currencyUtils', 'parseMoney', 'formatMoney'], ctxFor('orders-svc'));
   assert.deepEqual(m.map((x) => `${x.kind}:${x.id}`), ['concept:money', 'symbol:formatMoney', 'symbol:parseMoney']);
   assert.equal(m[0].via, 'alias:currency in currencyUtils');
+});
+
+test('declaredNames excludes the file stem; extractDeclarations adds it', () => {
+  assert.deepEqual(declaredNames('export function a() {}', 'src/currency.ts'), ['a']);
+  assert.deepEqual(declaredNames('', 'src/currency.ts'), []);
+  assert.deepEqual(extractDeclarations('export function a() {}', 'src/currency.ts'), ['a', 'currency']);
+});
+
+test('isTestPath recognises test, spec, fixture and mock locations', () => {
+  for (const p of ['money.test.ts', 'src/a.spec.js', 'src/__tests__/a.ts', 'tests/money.ts', 'pkg/test/a.go', 'a/fixtures/b.ts', 'src/__mocks__/m.ts', 'Tests/A.cs']) {
+    assert.equal(isTestPath(p), true, p);
+  }
+  for (const p of ['src/money.ts', 'src/latest/a.ts', 'src/contest.ts', 'src/testing.ts', 'src/test.ts']) {
+    assert.equal(isTestPath(p), false, p);
+  }
+});
+
+test('symbolOnly names match library symbols exactly but never concepts', () => {
+  const ctx = ctxFor('orders-svc');
+  assert.deepEqual(matchMeaning('orders-svc', ['currency', 'priceTotal'], ctx, { symbolOnly: ['currency', 'priceTotal'] }), []);
+  const [sym] = matchMeaning('orders-svc', ['formatMoney'], ctx, { symbolOnly: ['formatMoney'] });
+  assert.equal(sym.kind, 'symbol');
+  assert.deepEqual(matchMeaning('orders-svc', ['priceTotal'], ctx).map((m) => m.id), ['money']);
 });

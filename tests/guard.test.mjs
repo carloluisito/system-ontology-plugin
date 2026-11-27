@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { mapCacheDir } from '../lib/cache.mjs';
+import { loadContext, mapCacheDir } from '../lib/cache.mjs';
 import { applyEdit, evaluateGuard } from '../lib/guard.mjs';
 import { readJson } from '../lib/json.mjs';
 import { toPosix } from '../lib/paths.mjs';
@@ -106,10 +106,10 @@ test('edit under src/money denied as wrong home, lifted by where', () => {
   const reason = denyReason(guard(repoRoot, 'Write', input).out);
   assert.match(reason, /src\/money\/format\.ts matches a canonical-home rule for concept money/);
   assert.match(reason, /canonical home is shared-money\/src/);
-  assert.ok(reason.includes(`node "${ROOT_POSIX}/bin/ontology.mjs" where src/money/format.ts`), reason);
+  assert.ok(reason.includes(`node "${ROOT_POSIX}/bin/ontology.mjs" where ./src/money/format.ts`), reason);
   assert.match(reason, /\/system-ontology:where/);
 
-  const where = runCli(['where', 'src/money/format.ts'], { cwd: repoRoot });
+  const where = runCli(['where', './src/money/format.ts'], { cwd: repoRoot });
   assert.equal(where.code, 0, where.stderr);
   assert.equal(guard(repoRoot, 'Write', input).out, null);
 });
@@ -206,10 +206,10 @@ test('malformed snapshot.json is treated as a missing map', () => {
   assert.match(out.systemMessage, /^system-ontology: no cached system map; edit not checked/);
 });
 
-test('corrupt snapshot.json gives a guard error systemMessage and exit 0', () => {
+test('a snapshot that breaks rule evaluation gives a guard error systemMessage and exit 0', () => {
   const { repoRoot } = makeSyncedRepo('orders-svc');
   const dir = mapCacheDir(readJson(join(repoRoot, '.ontology', 'config.json')).mapUrl);
-  writeFileSync(join(dir, 'snapshot.json'), JSON.stringify({ repos: { 'b-svc': { consumes: [null] } } }));
+  writeFileSync(join(dir, 'snapshot.json'), JSON.stringify({ repos: {}, rules: { canonicalHomes: [null] } }));
   const { out } = guard(repoRoot, 'Write', { file_path: join(repoRoot, 'src', 'a.ts'), content: 'x' });
   assert.match(out.systemMessage, /^system-ontology guard error: .+ \(edit allowed\)$/);
 });
@@ -306,4 +306,62 @@ test('hooks.json registers the PreToolUse guard and keeps SessionStart', () => {
     matcher: 'Edit|Write|MultiEdit|NotebookEdit',
     hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs" guard', timeout: 5 }],
   }]);
+});
+
+test('root-level new file denied by a file-name rule is lifted by the suggested where command', () => {
+  const rules = { ...buildFixtureSnapshot().rules, duplication: [{ library: 'shared-money', symbols: [], fileNames: ['currency*.ts'] }] };
+  const { repoRoot } = makeSyncedRepo('orders-svc', { snapshot: buildFixtureSnapshot({ rules, generatedAt: new Date().toISOString() }) });
+  const input = { file_path: join(repoRoot, 'currencyRates.ts'), content: 'export const rates = 1;\n' };
+  const reason = denyReason(guard(repoRoot, 'Write', input).out);
+  assert.ok(reason.includes('where ./currencyRates.ts'), reason);
+  const where = runCli(['where', './currencyRates.ts'], { cwd: repoRoot });
+  assert.equal(where.code, 0, where.stderr);
+  assert.equal(guard(repoRoot, 'Write', input).out, null);
+});
+
+test('where treats ./ arguments as paths even for files that do not exist', () => {
+  const { repoRoot } = makeSyncedRepo('orders-svc');
+  const r = runCli(['where', './src/money/none.ts', '--json'], { cwd: repoRoot });
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).repo, 'shared-money');
+});
+
+test('file-stem-only and test-path files are not meaning-denied', () => {
+  const { repoRoot } = makeSyncedRepo('orders-svc');
+  const body = 'export const total = 1;\n';
+  for (const rel of ['tests/money.test.ts', 'src/orders/priceTotal.ts', 'src/currency.ts']) {
+    assert.equal(guard(repoRoot, 'Write', { file_path: join(repoRoot, rel), content: body }).raw, '', rel);
+  }
+  const mocked = { file_path: join(repoRoot, 'src', '__tests__', 'x.ts'), content: 'export function formatMoney() {}\n' };
+  assert.equal(guard(repoRoot, 'Write', mocked).raw, '');
+});
+
+test('a file named exactly like a shared symbol is soft-denied; a declared concept term in a new src file is too', () => {
+  const { repoRoot } = makeSyncedRepo('orders-svc');
+  const named = guard(repoRoot, 'Write', { file_path: join(repoRoot, 'src', 'formatMoney.ts'), content: 'export const total = 1;\n' });
+  assert.match(denyReason(named.out), /looks like symbol formatMoney/);
+  const declared = guard(repoRoot, 'Write', { file_path: join(repoRoot, 'src', 'formatting.ts'), content: 'export function currencyFormat() {}\n' });
+  assert.match(denyReason(declared.out), /looks like concept money \(alias:currency in currencyFormat\)/);
+});
+
+test('neutral contract edit is silent', () => {
+  const { repoRoot } = makeSyncedRepo('orders-svc');
+  withLf(repoRoot, ORDERS_SPEC);
+  const edit = { file_path: join(repoRoot, ORDERS_SPEC), old_string: 'title: Orders API', new_string: 'title: Orders' };
+  assert.equal(guard(repoRoot, 'Edit', edit).raw, '');
+});
+
+test('shell metacharacters in the repo path and file path are escaped in the suggested command', () => {
+  const { repoRoot } = makeSyncedRepo('orders-svc');
+  const real = loadContext(repoRoot);
+  const weirdRoot = join(tmpDir('so-weird-'), 'a$(touch x)`b');
+  const ctx = { ...real, repoRoot: weirdRoot };
+  const file = join(weirdRoot, 'src', 'money', 'it`s $HOME.ts');
+  const result = evaluateGuard(
+    { tool_name: 'Write', cwd: tmpDir('so-session-'), tool_input: { file_path: file, content: 'x' } },
+    { loadContextFn: () => ctx },
+  );
+  assert.equal(result.decision, 'deny');
+  const escapedRoot = toPosix(weirdRoot).replace(/([\\$`"])/g, '\\$1');
+  assert.ok(result.reason.includes(`cd "${escapedRoot}" && node "${ROOT_POSIX}/bin/ontology.mjs" where "./src/money/it\\\`s \\$HOME.ts"`), result.reason);
 });
