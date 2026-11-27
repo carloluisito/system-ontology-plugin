@@ -359,3 +359,35 @@ test('renaming a path template variable keeps the operation', () => {
     ['removed-field', 'breaking', 'schema:Order.currency', ['GET /orders/{orderId}', POST]],
   ]);
 });
+
+const typeFinding = (oldType, newType, direction) =>
+  diffSchemaProps({ type: 'object', properties: { v: { type: oldType } } }, { type: 'object', properties: { v: { type: newType } } }, { direction }).map(({ rule, change }) => [rule, change]);
+
+test('a request-only type array gaining null widens input and is additive', () => {
+  const spec = mutated((s) => { newOrder(s).properties.items.items.properties.sku.type = ['string', 'null']; });
+  const changes = diffOpenApi(load(), spec);
+  assert.deepEqual(changes.map(strip), [{ element: 'schema:NewOrder.items[].sku', change: 'additive', rule: 'type-widened', affects: [POST] }]);
+  assert.equal(rollup(changes), 'additive');
+  assert.deepEqual(typeFinding(['string'], ['null', 'string'], 'response'), [['type-changed', 'breaking']]);
+  assert.deepEqual(typeFinding('string', ['string', 'null'], 'both'), [['type-changed', 'breaking']]);
+});
+
+test('number -> integer is compatible in a response and breaking in a request', () => {
+  assert.deepEqual(typeFinding('number', 'integer', 'response'), [['type-narrowed', 'neutral']]);
+  assert.deepEqual(typeFinding('number', 'integer', 'request'), [['type-changed', 'breaking']]);
+  assert.deepEqual(typeFinding('number', 'integer', 'both'), [['type-changed', 'breaking']]);
+  assert.deepEqual(typeFinding('integer', 'number', 'request'), [['type-widened', 'additive']]);
+  assert.deepEqual(typeFinding('integer', 'number', 'response'), [['type-changed', 'breaking']]);
+  assert.equal(rollup(typeFinding('number', 'integer', 'response').map(([rule, change]) => ({ rule, change }))), 'neutral');
+});
+
+test('a compatible type change still diffs the nested schema', () => {
+  const o = { type: 'object', properties: { v: { type: 'object', properties: { a: { type: 'string' } } } } };
+  const n = { type: 'object', properties: { v: { type: ['object', 'null'], properties: {} } } };
+  assert.deepEqual(diffSchemaProps(o, n, { direction: 'request' }).map((f) => [f.rule, f.change, f.path]), [['type-widened', 'additive', 'v'], ['removed-field', 'breaking', 'v.a']]);
+});
+
+test('response enum widening stays breaking', () => {
+  const o = { type: 'string', enum: ['a'] };
+  assert.deepEqual(diffSchemaProps(o, { type: 'string', enum: ['a', 'b'] }, { direction: 'response' }).map((f) => [f.rule, f.change]), [['enum-widened', 'breaking']]);
+});
