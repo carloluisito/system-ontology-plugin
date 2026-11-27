@@ -115,6 +115,12 @@ test('git never throws', () => {
   assert.equal(noCwd.ok, false);
 });
 
+test('git merges env over process.env', () => {
+  const r = git(['var', 'GIT_EDITOR'], { env: { GIT_EDITOR: 'so-test-editor' } });
+  assert.equal(r.ok, true);
+  assert.equal(r.stdout.trim(), 'so-test-editor');
+});
+
 test('showFile reads a committed file and returns null for missing path', () => {
   const repo = makeRepo('orders-svc');
   assert.match(showFile(repo, 'HEAD', 'README.md'), /orders-svc/);

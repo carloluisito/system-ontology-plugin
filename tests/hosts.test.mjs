@@ -280,3 +280,133 @@ test('plain git fetchManifest honours branch, passes timeout, reports failures',
   assert.deepEqual([...cloneDirs()].filter((d) => !before.has(d)), []);
   assert.ok(existsSync(src));
 });
+
+const redirect = (location) => ({ status: 302, headers: { Location: location } });
+
+test('cross-origin redirect is refused and the token is never sent there', async () => {
+  const f = fakeFetch([redirect('https://evil.example/steal')]);
+  const r = await hostFor(glRepo).fetchManifest(glRepo, { fetchImpl: f, token: 'secret' });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /redirect to another origin refused/);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.calls.some((c) => c.url.startsWith('https://evil.example')), false);
+
+  const g = fakeFetch([redirect('https://evil.example/steal')]);
+  const gr = await hostFor(ghRepo).fetchManifest(ghRepo, { fetchImpl: g, token: 'secret' });
+  assert.equal(gr.ok, false);
+  assert.equal(g.calls.length, 1);
+});
+
+test('same-origin redirect is followed with auth; redirect loops are cut off', async () => {
+  const to = 'https://api.github.com/repositories/42/contents/.ontology/manifest.json?ref=main';
+  const f = fakeFetch([redirect(to), { body: JSON.stringify(manifest()) }]);
+  const r = await hostFor(ghRepo).fetchManifest(ghRepo, { fetchImpl: f, token: 'tok' });
+  assert.equal(r.ok, true);
+  assert.equal(f.calls[1].url, to);
+  assert.equal(f.calls[1].headers.Authorization, 'Bearer tok');
+
+  const loop = fakeFetch(() => redirect('/again'));
+  const lr = await hostFor(ghRepo).fetchManifest(ghRepo, { fetchImpl: loop });
+  assert.equal(lr.ok, false);
+  assert.match(lr.error, /too many redirects/);
+});
+
+test('every request asks for manual redirects', async () => {
+  const f = fakeFetch([{ body: JSON.stringify(manifest()) }]);
+  let init;
+  const spy = async (url, i) => { init = i; return f(url, i); };
+  await hostFor(ghRepo).fetchManifest(ghRepo, { fetchImpl: spy });
+  assert.equal(init.redirect, 'manual');
+});
+
+test('token goes only to tokenOrigin: default origins, other hosts unauthenticated', async () => {
+  const ghe = { ...ghRepo, url: 'https://ghe.example.com/acme/orders-svc.git' };
+  let f = fakeFetch([{ body: JSON.stringify(manifest()) }]);
+  await hostFor(ghe).fetchManifest(ghe, { fetchImpl: f, token: 'tok' });
+  assert.equal('Authorization' in f.calls[0].headers, false);
+
+  const selfHosted = { ...glRepo, url: 'https://git.corp.example/acme/orders-svc.git' };
+  f = fakeFetch([{ body: JSON.stringify(manifest()) }]);
+  await hostFor(selfHosted).fetchManifest(selfHosted, { fetchImpl: f, token: 'tok' });
+  assert.deepEqual(f.calls[0].headers, {});
+
+  f = fakeFetch([{ body: JSON.stringify(manifest()) }]);
+  await hostFor(ghe).fetchManifest(ghe, { fetchImpl: f, token: 'tok', tokenOrigin: 'https://ghe.example.com' });
+  assert.equal(f.calls[0].headers.Authorization, 'Bearer tok');
+
+  f = fakeFetch([{ body: JSON.stringify(manifest()) }]);
+  await hostFor(selfHosted).fetchManifest(selfHosted, { fetchImpl: f, token: 'tok', tokenOrigin: 'https://git.corp.example' });
+  assert.equal(f.calls[0].headers['PRIVATE-TOKEN'], 'tok');
+
+  f = fakeFetch([{ body: JSON.stringify(manifest()) }]);
+  await hostFor(glRepo).fetchManifest(glRepo, { fetchImpl: f, token: 'tok' });
+  assert.equal(f.calls[0].headers['PRIVATE-TOKEN'], 'tok');
+});
+
+test('teamMembers honours repo context and apiBase for GHE and self-hosted GitLab', async () => {
+  const ghe = { ...ghRepo, url: 'https://ghe.example.com/acme/orders-svc.git' };
+  let f = fakeFetch([json([{ login: 'Zed' }])]);
+  const members = await hostFor(ghe).teamMembers({ id: 'o', handle: '@acme/orders' }, { fetchImpl: f, repo: ghe, token: 'tok' });
+  assert.deepEqual(members, ['zed']);
+  assert.equal(f.calls[0].url, 'https://ghe.example.com/api/v3/orgs/acme/teams/orders/members?per_page=100');
+  assert.equal('Authorization' in f.calls[0].headers, false);
+
+  const selfHosted = { ...glRepo, url: 'git@git.corp.example:group/sub/name.git' };
+  f = fakeFetch([json([{ username: 'Yan' }])]);
+  await hostFor(selfHosted).teamMembers({ id: 'o', handle: '@group/sub' }, { fetchImpl: f, repo: selfHosted, token: 'tok', tokenOrigin: 'https://git.corp.example' });
+  assert.equal(f.calls[0].url, 'https://git.corp.example/api/v4/groups/group%2Fsub/members/all?per_page=100');
+  assert.equal(f.calls[0].headers['PRIVATE-TOKEN'], 'tok');
+
+  f = fakeFetch([json([{ username: 'Yan' }])]);
+  await hostFor(glRepo).teamMembers({ id: 'o', handle: '@g/s' }, { fetchImpl: f, apiBase: 'https://gl.internal/api/v4/' });
+  assert.equal(f.calls[0].url, 'https://gl.internal/api/v4/groups/g%2Fs/members/all?per_page=100');
+});
+
+test('pagination beyond the page limit throws instead of truncating', async () => {
+  const next = 'https://api.github.com/repos/acme/orders-svc/pulls/7/reviews?per_page=100&page=2';
+  const f = fakeFetch(() => json([], { headers: { Link: `<${next}>; rel="next"` } }));
+  await assert.rejects(hostFor(ghRepo).approvals({ repo: ghRepo, number: 7 }, { fetchImpl: f }), /more than \d+ pages/);
+});
+
+test('github repo must be owner/name and numbers must be positive integers', async () => {
+  const deep = { ...ghRepo, url: 'https://github.com/acme/sub/orders-svc.git' };
+  const r = await hostFor(deep).fetchManifest(deep, { fetchImpl: fakeFetch([]) });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /owner\/name/);
+  const ci = await hostFor(deep).createIssue({ repo: deep, title: 't', body: 'b' }, { execImpl: () => assert.fail('must not run') });
+  assert.equal(ci.ok, false);
+
+  const odd = { ...ghRepo, project: 'ac me/or?ders' };
+  const f = fakeFetch([{ body: JSON.stringify(manifest()) }]);
+  await hostFor(odd).fetchManifest(odd, { fetchImpl: f });
+  assert.ok(f.calls[0].url.startsWith('https://api.github.com/repos/ac%20me/or%3Fders/contents/'));
+
+  for (const bad of [0, -1, 1.5, '1/../x', 'abc', null, undefined]) {
+    await assert.rejects(hostFor(ghRepo).approvals({ repo: ghRepo, number: bad }, { fetchImpl: fakeFetch([]) }), /positive integer/);
+    await assert.rejects(hostFor(glRepo).prLabelsAndBody({ repo: glRepo, number: bad }, { fetchImpl: fakeFetch([]) }), /positive integer/);
+  }
+  const f2 = fakeFetch([json({ approved_by: [] })]);
+  await hostFor(glRepo).approvals({ repo: glRepo, number: '12' }, { fetchImpl: f2 });
+  assert.ok(f2.calls[0].url.endsWith('/merge_requests/12/approvals'));
+});
+
+test('error response bodies are cancelled', async () => {
+  let cancelled = false;
+  const body = new ReadableStream({ cancel() { cancelled = true; } });
+  const fetchImpl = async () => new Response(body, { status: 500 });
+  const r = await hostFor(ghRepo).fetchManifest(ghRepo, { fetchImpl });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /500/);
+  assert.equal(cancelled, true);
+});
+
+test('plain git clone disables credential prompts', async () => {
+  const src = makeRepo('orders-svc');
+  const calls = [];
+  const gitImpl = (args, o) => { calls.push(o); return git(args, o); };
+  const entry = { id: 'orders-svc', url: src, host: 'git' };
+  const r = await hostFor(entry).fetchManifest(entry, { gitImpl });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(calls[0].env.GIT_TERMINAL_PROMPT, '0');
+  assert.equal(calls[0].env.GCM_INTERACTIVE, 'never');
+});
