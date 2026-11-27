@@ -206,6 +206,28 @@ test('init CLI: exit 2 without --map, 1 on refusal, 0 on a draft and on --write'
   assert.equal(runCli([...base, '--map', missing, '--write', '--force'], { cwd: repo }).code, 0);
 });
 
+test('init without --map falls back to the existing config, and still exits 2 when there is none', () => {
+  const repo = bareRepo('orders-svc');
+  const base = ['init', '--repo-id', 'orders-svc'];
+  const missing = join(tmpDir('so-gone-'), 'no-such-map');
+  assert.equal(runCli([...base, '--map', missing, '--write', '--stale-days', '3'], { cwd: repo }).code, 0);
+
+  const dry = runCli([...base, '--json'], { cwd: repo });
+  assert.equal(dry.code, 0, dry.stderr);
+  assert.deepEqual(JSON.parse(dry.stdout).config, { mapUrl: missing, repoId: 'orders-svc', staleDays: 3 });
+
+  const flagWins = JSON.parse(runCli([...base, '--stale-days', '9', '--json'], { cwd: repo }).stdout);
+  assert.equal(flagWins.config.staleDays, 9);
+
+  assert.equal(runCli([...base, '--write', '--force'], { cwd: repo }).code, 0);
+  assert.deepEqual(readJson(join(repo, '.ontology', 'config.json')), { mapUrl: missing, repoId: 'orders-svc', staleDays: 3 });
+
+  writeFileSync(join(repo, '.ontology', 'config.json'), '{"repoId":"orders-svc"}');
+  const invalid = runCli([...base, '--json'], { cwd: repo });
+  assert.equal(invalid.code, 2);
+  assert.match(invalid.stderr, /needs a map URL/);
+});
+
 test('init-map CLI scaffolds a directory and refuses a non-empty one', () => {
   const dir = join(tmpDir('so-scaffold-'), 'map');
   const ok = runCli(['init-map', dir]);

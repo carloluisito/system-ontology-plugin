@@ -94,14 +94,16 @@ test('contract change flows from drift check through guard, impact and plan to a
   assert.equal(written.code, 0, written.stderr);
   assert.equal(cli(['check'], orders, env).code, 0);
 
+  const removeStatus = () => ({ file_path: specPath, old_string: STATUS.exec(readFileSync(specPath, 'utf8'))[0], new_string: '' });
+  assert.equal(decisionOf(guardEdit(orders, env, removeStatus())), 'deny', 'no impact review yet');
+
   const impact = cli(['impact', SPEC, '--json'], orders, env);
   assert.equal(impact.code, 0, impact.stderr);
   const [report] = JSON.parse(impact.stdout);
   assert.equal(report.classification, 'breaking');
   assert.ok(report.consumers.some((c) => c.repo === 'billing-svc'), 'impact lists billing-svc');
 
-  const afterImpact = guardEdit(orders, env, { file_path: specPath, old_string: STATUS.exec(readFileSync(specPath, 'utf8'))[0], new_string: '' });
-  assert.equal(decisionOf(afterImpact), 'allow', 'the impact review lifts the block for this file');
+  assert.equal(decisionOf(guardEdit(orders, env, removeStatus())), 'allow', 'the impact review lifts the block for this file');
 
   const plan = cli(['plan', '--json'], orders, env);
   assert.equal(plan.code, 0, plan.stderr);

@@ -111,22 +111,23 @@ Skills run the CLI and present the result. Invoke them as `/system-ontology:<nam
 | `ask <question>` | Answer: `consumers of <contract or event>`, `what does <repo or service> depend on`, `who owns <repo, service or path>`, `what is <term>`. |
 | `init [map-url]` | Draft the manifest and config, and scaffold a map repo if none exists. |
 
-The CLI is `node "<plugin>/bin/ontology.mjs" <command>`. Exit code 0 is success, 1 is a failed check or gate, 2 is a usage or runtime error. Most commands take `--json`.
+The CLI is `node "<plugin>/bin/ontology.mjs" <command>`. Exit code 0 is success. 1 is a failed check or gate, a query command with no cached snapshot, or an `init` refusal. 2 is a usage error, a missing `.ontology/config.json`, or another runtime error. Most commands take `--json`.
 
 | Command | What it does |
 | --- | --- |
-| `init [--map <url>] [--repo-id <id>] [--kind <kind>] [--stale-days <n>] [--write] [--force]` | Draft `.ontology/manifest.json` and `config.json`; writes only with `--write`. |
+| `init [--map <url>] [--repo-id <id>] [--kind <kind>] [--stale-days <n>] [--write] [--force]` | Draft `.ontology/manifest.json` and `config.json`; writes only with `--write`. `--map` defaults to the `mapUrl` of an existing valid config (and `--stale-days` to its `staleDays`); with neither it exits 2. |
 | `init-map <dir>` | Scaffold a map repo. Writes locally; you push. |
 | `extract [--write] [--libraries <file>]` | Re-run extractors and print or write the manifest. |
 | `check [--libraries <file>]` | Fail (exit 1) if the committed manifest drifts from the code. |
-| `sync` | Refresh the local map cache and print commit, age and staleness. |
+| `sync [--json]` | Refresh the local map cache and print commit, age and staleness. |
+| `sync --hook` | Same refresh for the SessionStart hook: reads the hook payload on stdin, prints a one-line message only when there is something to report, and always exits 0. |
 | `impact [path or contract id]` | Contract diff, classification, consumers. Records an impact acknowledgement. |
 | `where <path or description>` | Canonical home. Records a location acknowledgement for paths. |
 | `ask <question>` | Query the model. |
 | `plan [--search <dir>]` | Cross-repo plan for the working tree. |
 | `plan-exec <n> --mode branch\|issue [--search <dir>]` | Run one plan step. `branch` creates an `ontology/*` branch in a clean local clone and does nothing else. `issue` files an issue through `gh` or `glab`. |
 | `aggregate --map <dir> [--write]` | Build `snapshot.json` from `repos.json` (used by the map repo's CI). |
-| `ci --base <ref> --head <ref> [--host github\|gitlab\|git] [--pr <n>]` | The PR gate (used by the CI templates). |
+| `ci --base <ref> --head <ref> [--host github\|gitlab\|git] [--pr <n>] [--libraries <file>]` | The PR gate (used by the CI templates). |
 | `guard` | The hook. Reads a hook payload on stdin. |
 | `mcp` | The MCP server on stdio. |
 
@@ -137,7 +138,7 @@ The hook runs before every `Edit`, `Write`, `MultiEdit` and `NotebookEdit`. It r
 1. Other tools are allowed.
 2. The repo is found from the edited file's directory, not the session directory, so editing a sibling repo works. No `.ontology/config.json` means allow silently.
 3. No cached snapshot means allow, with a one-line warning.
-4. If the edit cannot be computed (the `old_string` is not in the file), allow; the tool will report its own error.
+4. If the edit cannot be computed (the `old_string` is not in the file), allow; the tool will report its own error. A `NotebookEdit` has no computable new text, so it only gets the path-rule check (step 6).
 5. If the file is a source of a published contract, the old and new text are diffed. The edit is blocked only if the change is `breaking` or `unknown`, the contract has at least one consumer whose declared usage is touched, and the policy is not `free`. Additive and neutral edits, contracts with no consumers and `free` contracts pass with at most a one-line note. For a library, the contract is its `api.json`; without an `api.json`, edits to its public paths are `unknown`.
 6. If the path matches a canonical-home or duplication rule that points at another repo, the edit is blocked and names the rule and the home.
 7. Meaning check: for new files and new top-level declarations in non-test files, the new names are matched against glossary concepts and aliases and shared library symbols. A match whose home is another repo blocks once; the retry passes. Concept matches need a declared name that matches, and for a new file the file name only counts as an exact shared-library symbol. Test, spec and fixture paths are skipped.
