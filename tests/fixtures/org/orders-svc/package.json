@@ -1,0 +1,7 @@
+{
+  "name": "orders-svc",
+  "version": "1.0.0",
+  "dependencies": {
+    "@acme/money": "^1.2.0"
+  }
+}

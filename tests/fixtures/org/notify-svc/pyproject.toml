@@ -1,0 +1,6 @@
+[project]
+name = "notify-svc"
+version = "1.0.0"
+dependencies = [
+  "requests>=2.31",
+]
