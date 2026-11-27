@@ -113,6 +113,8 @@ Skills run the CLI and present the result. Invoke them as `/system-ontology:<nam
 
 The CLI is `node "<plugin>/bin/ontology.mjs" <command>`. Exit code 0 is success. 1 is a failed check or gate, a query command with no cached snapshot, or an `init` refusal. 2 is a usage error, a missing `.ontology/config.json`, or another runtime error. Most commands take `--json`.
 
+Every query answer states its snapshot as `{commit, ageDays, stale, fetchErrors}` (`fetchErrors` is the count of repos that failed to aggregate). `ask --json` and `plan --json` carry it as a `snapshot` field. `impact --json` (an array) and `where --json` (an object or `null`) keep their stdout shape and print it on stderr as one line, `{"snapshot":{...}}`; each impact report also has its own `snapshot` field. Every MCP tool result has a `snapshot` field.
+
 | Command | What it does |
 | --- | --- |
 | `init [--map <url>] [--repo-id <id>] [--kind <kind>] [--stale-days <n>] [--write] [--force]` | Draft `.ontology/manifest.json` and `config.json`; writes only with `--write`. `--map` defaults to the `mapUrl` of an existing valid config (and `--stale-days` to its `staleDays`); with neither it exits 2. |

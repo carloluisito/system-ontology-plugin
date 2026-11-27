@@ -18,7 +18,9 @@ Keep the argument inside the double quotes. Escape any double quote, `$` and bac
 
 The result is the home (`repo`, `path`) with the `reason`, or `null` when the map names no home. Running it for a file path also records that the location was reviewed, which lifts the guard's block on that file for 12 hours.
 
-Present the home, the reason, and the snapshot age. If the command exits non-zero, show its stderr message and stop.
+The command also prints one JSON line on stderr, `{"snapshot":{"commit","ageDays","stale","fetchErrors"}}`.
+
+Present the home, the reason, and the snapshot age. If the snapshot is stale or `fetchErrors` is above 0, say so, because the rules may be out of date. If the command exits non-zero, show its stderr message and stop.
 
 - Home is another repo: tell the user the change belongs there. Move the change to that repo (or run `/system-ontology:plan` for a coordinated change) instead of editing the local copy. Do not patch a local duplicate.
 - Home is this repo, or `null`: the change can stay here. If the guard flagged it, say in your reply why it stays local.

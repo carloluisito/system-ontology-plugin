@@ -29,7 +29,7 @@ Present, per report:
 1. Contract id, classification (`breaking`, `additive`, `neutral` or `unknown`) and the contract's change policy.
 2. The changes: each element, the rule that fired, and the detail.
 3. Affected consumers (`consumers`) grouped by owning team (repo, service, team handle). If `allConsumers` lists more, name the others as consumers of the contract that this change does not touch.
-4. The snapshot age. If it is stale or has fetch errors, say so, because consumers may be missing.
+4. The snapshot age, from each report's `snapshot` (`commit`, `ageDays`, `stale`, `fetchErrors`). With no reports, the same object is on the stderr line `{"snapshot":...}`. If it is stale or `fetchErrors` is above 0, say so, because consumers may be missing.
 
 If the command exits non-zero, show its stderr message and stop. Typical causes: no `.ontology/config.json`, or no cached map (run `node "${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs" sync`).
 

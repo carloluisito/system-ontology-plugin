@@ -44,7 +44,8 @@ test('removing currency is breaking and lists billing-svc with its team', () => 
   assert.ok(report.changes.some((c) => c.change === 'breaking' && c.element.startsWith('schema:Order')));
   assert.deepEqual(report.consumers, [{ repo: 'billing-svc', service: 'billing', team: '@acme/billing' }]);
   assert.deepEqual(report.sources, [ORDERS_SPEC]);
-  assert.deepEqual(Object.keys(report.snapshot), ['commit', 'ageDays', 'stale']);
+  assert.deepEqual(Object.keys(report.snapshot), ['commit', 'ageDays', 'stale', 'fetchErrors']);
+  assert.equal(report.snapshot.fetchErrors, 0);
   assert.match(report.snapshot.commit, /^[0-9a-f]{40}$/);
   assert.equal(report.snapshot.stale, false);
 });
@@ -505,4 +506,28 @@ test('explicit texts never read a pending edit', () => {
   const report = impactForFile(ctx, ORDERS_SPEC, { oldText: current, newText: current });
   assert.equal(report.proposed, undefined);
   assert.equal(report.classification, 'neutral');
+});
+
+test('every --json query reports the snapshot: a field on object payloads, a stderr line for impact and where', () => {
+  const fetchErrors = [{ repo: 'notify-svc', error: 'HTTP 404', at: '2026-01-01T00:00:00.000Z' }];
+  const { repoRoot } = makeSyncedRepo('billing-svc', { snapshot: buildFixtureSnapshot({ generatedAt: '2026-01-01T00:00:00.000Z', fetchErrors }) });
+  const check = (snapshot) => {
+    assert.deepEqual(Object.keys(snapshot).sort(), ['ageDays', 'commit', 'fetchErrors', 'stale']);
+    assert.match(snapshot.commit, /^[0-9a-f]{40}$/);
+    assert.ok(snapshot.ageDays > 7);
+    assert.equal(snapshot.stale, true);
+    assert.equal(snapshot.fetchErrors, 1);
+  };
+  const stderrSnapshot = (r) => JSON.parse(r.stderr.trim().split('\n').pop()).snapshot;
+
+  const ask = runCli(['ask', 'who consumes orders-svc/orders-api', '--json'], { cwd: repoRoot });
+  check(JSON.parse(ask.stdout).snapshot);
+  const plan = runCli(['plan', '--json'], { cwd: repoRoot });
+  check(JSON.parse(plan.stdout).snapshot);
+  const where = runCli(['where', 'src/money/x.ts', '--json'], { cwd: repoRoot });
+  assert.equal(JSON.parse(where.stdout).repo, 'shared-money');
+  check(stderrSnapshot(where));
+  const impact = runCli(['impact', '--json'], { cwd: repoRoot });
+  assert.deepEqual(JSON.parse(impact.stdout), []);
+  check(stderrSnapshot(impact));
 });

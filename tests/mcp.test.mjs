@@ -323,12 +323,26 @@ test('snapshot_info reports the cached snapshot', async () => {
   const { repoRoot } = makeSyncedRepo('orders-svc');
   await withServer(repoRoot, async (c) => {
     const info = body(await c.call('snapshot_info', {}));
-    assert.deepEqual(Object.keys(info).sort(), ['ageDays', 'fetchErrors', 'generatedAt', 'mapCommit', 'repos', 'stale', 'warnings']);
+    assert.deepEqual(Object.keys(info).sort(), ['ageDays', 'fetchErrors', 'generatedAt', 'mapCommit', 'repos', 'snapshot', 'stale', 'warnings']);
     assert.match(info.mapCommit, /^[0-9a-f]{40,64}$/);
     assert.equal(info.repos, 4);
     assert.equal(info.stale, false);
     assert.equal(info.ageDays, 0);
     assert.deepEqual(info.fetchErrors, []);
+  });
+});
+
+test('every tool result carries the snapshot commit, age, staleness and fetch-error count', async () => {
+  const { repoRoot } = makeSyncedRepo('orders-svc');
+  await withServer(repoRoot, async (c) => {
+    const calls = [['consumers_of', { contract: 'orders-svc/orders-api' }], ['impact_of', {}], ['canonical_home', { query: 'src/money/x.ts' }], ['resolve_concept', { term: 'money' }], ['snapshot_info', {}]];
+    for (const [name, args] of calls) {
+      const { snapshot } = body(await c.call(name, args));
+      assert.deepEqual(Object.keys(snapshot).sort(), ['ageDays', 'commit', 'fetchErrors', 'stale'], name);
+      assert.match(snapshot.commit, /^[0-9a-f]{40,64}$/, name);
+      assert.equal(snapshot.stale, false, name);
+      assert.equal(snapshot.fetchErrors, 0, name);
+    }
   });
 });
 

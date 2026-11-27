@@ -23,8 +23,8 @@ Supported question forms:
 - `who owns <repo, service or path>`
 - `what is <term>`
 
-The result has `answer`, or `answer: null` with a `hint` when the question is not supported or nothing matches.
+The result has `answer`, or `answer: null` with a `hint` when the question is not supported or nothing matches, and `snapshot` (`commit`, `ageDays`, `stale`, `fetchErrors`).
 
-Present the answer plainly, then the snapshot age. If the command exits non-zero, show its stderr message and stop.
+Present the answer plainly, then the snapshot age. If the snapshot is stale or `fetchErrors` is above 0, say so, because the answer may be incomplete. If the command exits non-zero, show its stderr message and stop.
 
 If `answer` is null because the question form is unsupported, fall back to the map data itself. Call the MCP tool `snapshot_info` (commit, age, staleness, aggregation errors), or run `node "${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs" sync --json` for the same facts, then read the cached `snapshot.json` and answer from it. The cache is under the plugin data directory, `maps/<hash>/snapshot.json`, one directory per map URL; `$CLAUDE_PLUGIN_DATA` points at the data directory when set. Say that the answer came from reading the snapshot directly.

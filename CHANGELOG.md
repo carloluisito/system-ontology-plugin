@@ -10,7 +10,7 @@ All notable changes to this plugin are documented here. The format follows
 - Per-repo `.ontology/manifest.json` with extractors for OpenAPI 3.x and Swagger 2 (JSON and YAML), proto, AsyncAPI, JSON Schema, library `api.json`, dependency files, and `CODEOWNERS`, plus a drift check.
 - Contract diffing that classifies changes as breaking, additive, neutral or unknown, for HTTP, gRPC, event and library contracts.
 - Central map repo model: `snapshot.json` aggregated by CI from `repos.json`, with rules, glossary and teams, a scaffold (`init-map`) and aggregation workflows for GitHub and GitLab.
-- Local map cache refreshed at session start, with staleness and fetch-error reporting.
+- Local map cache refreshed at session start, with staleness and fetch-error reporting. Every `--json` query answer and every MCP tool result states the snapshot commit, age, staleness and fetch-error count.
 - `PreToolUse` guard hook that blocks breaking edits to contracts with consumers, edits that belong in another repo, and edits that duplicate shared concepts or symbols; impact and location reviews lift the block for 12 hours. A blocked contract edit is kept as a pending proposal so `impact`, `plan` and `impact_of` report on it before it reaches disk; impact reports list affected consumers and `allConsumers`.
 - Skills `/system-ontology:impact`, `where`, `plan`, `ask` and `init`.
 - Cross-repo plans in dependency order with a compatible path for breaking changes; `plan-exec` creates a local branch or files an issue through `gh` or `glab`, only with per-repo approval.
