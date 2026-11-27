@@ -107,12 +107,32 @@ test('removed and added events', () => {
   ]);
 });
 
-test('retitling a standalone schema removes one event and adds another', () => {
-  const next = mutated((s) => { s.title = 'OrderCreated'; }, loadSchema());
-  assert.deepEqual(diffEventSchemas(loadSchema(), next).map(strip), [
-    { element: 'event:OrderCreated', change: 'additive', rule: 'added-event', affects: ['event:OrderCreated'] },
-    { element: EVENT, change: 'breaking', rule: 'removed-event', affects: [EVENT] },
+test('retitling a standalone schema pairs old and new and diffs under the new name', () => {
+  const retitled = mutated((s) => { s.title = 'OrderCreated'; }, loadSchema());
+  assert.deepEqual(diffEventSchemas(loadSchema(), retitled), []);
+  const changed = mutated((s) => { s.title = 'OrderCreated'; delete s.properties.currency; }, loadSchema());
+  assert.deepEqual(diffEventSchemas(loadSchema(), changed).map(strip), [
+    { element: 'schema:OrderCreated.currency', change: 'breaking', rule: 'removed-field', affects: ['event:OrderCreated'] },
   ]);
+});
+
+test('self-referencing oneOf message does not recurse forever', () => {
+  const doc = {
+    asyncapi: '2.6.0',
+    components: { messages: { A: { oneOf: [{ $ref: '#/components/messages/A' }, { name: 'B', payload: { type: 'object' } }] } } },
+  };
+  assert.deepEqual(extractEvents(doc, 'a.yaml').elements, ['event:B']);
+  const selfRef = { asyncapi: '2.6.0', components: { messages: { Loop: { $ref: '#/components/messages/Loop' } } } };
+  assert.deepEqual(extractEvents(selfRef, 'a.yaml').elements, []);
+});
+
+test('percent-encoded message refs resolve to the same event as the key', () => {
+  const doc = {
+    asyncapi: '2.6.0',
+    channels: { c: { publish: { message: { $ref: '#/components/messages/Order%20Placed' } } } },
+    components: { messages: { 'Order Placed': { payload: { type: 'object' } } } },
+  };
+  assert.deepEqual(extractEvents(doc, 'a.yaml').elements, ['event:Order Placed']);
 });
 
 test('asyncapi payload changes descend through $ref to components.schemas', () => {
