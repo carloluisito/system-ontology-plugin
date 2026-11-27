@@ -250,12 +250,75 @@ test('check reports a new unlisted contract file and a missing manifest', () => 
   assert.match(missing.stdout, /missing/);
 });
 
-test('check surfaces extraction warnings on stderr without failing', () => {
+test('check fails when an extracted contract source cannot be read', () => {
   const repo = makeRepo('orders-svc');
   withAnchor(repo);
   const r = runCli(['check'], { cwd: repo });
-  assert.equal(r.code, 0);
+  assert.equal(r.code, 1);
+  assert.match(r.stdout, /publishes orders-svc\/orders-api: source unreadable: api\/openapi\.yaml: unsupported YAML/);
   assert.match(r.stderr, /warning: api\/openapi\.yaml: unsupported YAML/);
+});
+
+test('check fails when an anchor hides a real change in the same edit', () => {
+  const repo = makeRepo('orders-svc');
+  const file = join(repo, 'api', 'openapi.yaml');
+  const cancel = "  /orders/{id}/cancel:\n    post:\n      responses:\n        '204':\n          description: Cancelled\n";
+  const edited = readFileSync(file, 'utf8').replace('  /orders:\n', `${cancel}  /orders:\n`);
+  writeFileSync(file, `${edited}x-shared: &anchor\n  a: 1\n`);
+  const json = JSON.parse(runCli(['check', '--json'], { cwd: repo }).stdout);
+  assert.equal(json.ok, false);
+  assert.ok(json.differences.some((d) => d.field === 'publishes' && d.id === 'orders-svc/orders-api' && /source unreadable/.test(d.detail)));
+});
+
+test('check fails when a source file was deleted, without leaking absolute paths', () => {
+  const repo = makeRepo('orders-svc');
+  rmSync(join(repo, 'api', 'openapi.yaml'));
+  const r = runCli(['check', '--json'], { cwd: repo });
+  assert.equal(r.code, 1);
+  const json = JSON.parse(r.stdout);
+  assert.deepEqual(json.warnings, ['api/openapi.yaml: file not found']);
+  assert.deepEqual(json.differences, [{ field: 'publishes', id: 'orders-svc/orders-api', detail: 'source unreadable: api/openapi.yaml: file not found' }]);
+  const extract = runCli(['extract'], { cwd: repo });
+  assert.equal(extract.code, 0);
+  assert.match(extract.stderr, /warning: api\/openapi\.yaml: file not found/);
+});
+
+test('lib-api contract is auto-created from libraries[].apiFile when undeclared', () => {
+  const repo = makeRepo('shared-money');
+  const existing = { ...manifestOf(repo), publishes: [] };
+  const { manifest, warnings } = extractRepo(repo, existing);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(manifest.publishes, [{ id: 'shared-money/shared-money-api', kind: 'lib-api', sources: ['api.json'], elements: ['symbol:formatMoney', 'symbol:parseMoney'], source: 'extracted' }]);
+});
+
+test('declared lib-api contract keeps its id and regenerates elements from api.json', () => {
+  const repo = makeRepo('shared-money');
+  const existing = manifestOf(repo);
+  put(repo, 'api.json', JSON.stringify({ symbols: [{ kind: 'function', name: 'formatMoney', signature: 'formatMoney(): string' }] }));
+  const { manifest } = extractRepo(repo, existing);
+  assert.equal(manifest.publishes.length, 1);
+  assert.equal(manifest.publishes[0].id, 'shared-money/money-api');
+  assert.deepEqual(manifest.publishes[0].elements, ['symbol:formatMoney']);
+});
+
+test('check fails when api.json of an undeclared library contract is invalid or missing', () => {
+  const repo = makeRepo('shared-money');
+  putManifest(repo, { ...manifestOf(repo), publishes: [] });
+  put(repo, 'api.json', '{nope');
+  const r = runCli(['check', '--json'], { cwd: repo });
+  assert.equal(r.code, 1);
+  assert.ok(JSON.parse(r.stdout).differences.some((d) => d.id === 'shared-money/shared-money-api' && /source unreadable: api\.json/.test(d.detail)));
+  rmSync(join(repo, 'api.json'));
+  assert.match(runCli(['check'], { cwd: repo }).stdout, /api\.json: file not found/);
+});
+
+test('boolean flags reject inline values', () => {
+  const repo = makeRepo('notify-svc');
+  for (const args of [['check', '--json=false'], ['extract', '--write=0']]) {
+    const r = runCli(args, { cwd: repo });
+    assert.equal(r.code, 2, args.join(' '));
+    assert.match(r.stderr, /does not take a value/);
+  }
 });
 
 test('commands outside a git repo or with bad options exit 2', () => {
