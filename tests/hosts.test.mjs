@@ -117,7 +117,7 @@ test('github approvals: latest review wins, commented does not undo approval', a
   assert.equal(fetchImpl.calls[0].url, 'https://api.github.com/repos/acme/orders-svc/pulls/7/reviews?per_page=100');
 });
 
-test('github approvals follows Link rel=next and refuses cross-origin next', async () => {
+test('github approvals follows Link rel=next', async () => {
   const next = 'https://api.github.com/repos/acme/orders-svc/pulls/7/reviews?per_page=100&page=2';
   let f = fakeFetch([
     json([{ user: { login: 'a' }, state: 'APPROVED' }], { headers: { Link: `<${next}>; rel="next", <${next}>; rel="last"` } }),
@@ -125,11 +125,13 @@ test('github approvals follows Link rel=next and refuses cross-origin next', asy
   ]);
   assert.deepEqual(await hostFor(ghRepo).approvals({ repo: ghRepo, number: 7 }, { fetchImpl: f }), ['a', 'b']);
   assert.equal(f.calls[1].url, next);
+});
 
-  f = fakeFetch([
+test('a cross-origin Link rel=next throws instead of returning a partial list', async () => {
+  const f = fakeFetch([
     json([{ user: { login: 'a' }, state: 'APPROVED' }], { headers: { Link: '<https://evil.example/x>; rel="next"' } }),
   ]);
-  assert.deepEqual(await hostFor(ghRepo).approvals({ repo: ghRepo, number: 7 }, { fetchImpl: f, token: 'secret' }), ['a']);
+  await assert.rejects(hostFor(ghRepo).approvals({ repo: ghRepo, number: 7 }, { fetchImpl: f, token: 'secret' }), /another origin/);
   assert.equal(f.calls.length, 1);
 });
 
@@ -154,9 +156,9 @@ test('github teamMembers: explicit members win; handle paginates and lowercases'
 });
 
 test('github prLabelsAndBody', async () => {
-  const f = fakeFetch([json({ labels: [{ name: 'breaking-ack' }, { name: 'x' }], body: null })]);
+  const f = fakeFetch([json({ labels: [{ name: 'breaking-ack' }, { name: 'x' }], body: null, user: { login: 'Alice' } })]);
   const r = await hostFor(ghRepo).prLabelsAndBody({ repo: ghRepo, number: 3 }, { fetchImpl: f });
-  assert.deepEqual(r, { labels: ['breaking-ack', 'x'], body: '' });
+  assert.deepEqual(r, { labels: ['breaking-ack', 'x'], body: '', author: 'alice' });
   assert.equal(f.calls[0].url, 'https://api.github.com/repos/acme/orders-svc/pulls/3');
 });
 
@@ -203,9 +205,9 @@ test('gitlab teamMembers: group path encoded, paginated by X-Next-Page and Link'
 });
 
 test('gitlab prLabelsAndBody', async () => {
-  const f = fakeFetch([json({ labels: ['a', 'b'], description: 'desc' })]);
+  const f = fakeFetch([json({ labels: ['a', 'b'], description: 'desc', author: { username: 'Bob' } })]);
   const r = await hostFor(glRepo).prLabelsAndBody({ repo: glRepo, number: 4 }, { fetchImpl: f });
-  assert.deepEqual(r, { labels: ['a', 'b'], body: 'desc' });
+  assert.deepEqual(r, { labels: ['a', 'b'], body: 'desc', author: 'bob' });
   assert.equal(f.calls[0].url, 'https://gitlab.com/api/v4/projects/acme%2Fsub%2Forders-svc/merge_requests/4');
 });
 

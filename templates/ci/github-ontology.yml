@@ -1,0 +1,89 @@
+# system-ontology gate for a GitHub service repository.
+# Copy to .github/workflows/ontology.yml in the service repo (it needs .ontology/config.json).
+#
+# What it enforces: the committed .ontology/manifest.json matches the code, and a breaking
+# change to a published contract is blocked until the contract's policy is satisfied
+# (a member of each consuming team approved the PR, or the PR carries the ack).
+# Reviews re-run the job, so approving the PR is what turns a failing check green.
+#
+# Secrets (repository or organization level):
+#   ONTOLOGY_DISPATCH_TOKEN  token allowed to create a repository_dispatch event in the map
+#                            repo (fine-grained: Contents read and write on the map repo).
+#   ONTOLOGY_MAP_TOKEN       optional; read access to the map repo when it is private.
+#   ONTOLOGY_TEAMS_TOKEN     optional; a token that can read PRs of this repo and members of
+#                            org teams (read:org). Needed only when the map's teams.json
+#                            lists a team without `members`. Falls back to the workflow token.
+# Variables:
+#   ONTOLOGY_MAP_REPO        owner/name of the map repo, e.g. acme/system-map.
+#
+# Pull requests from forks get no secrets, so the gate cannot read approvals there and fails
+# closed. Adjust `branches` below if the default branch is not main.
+
+name: ontology
+
+on:
+  pull_request:
+  pull_request_review:
+    types: [submitted, dismissed]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ontology-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Fetch system-ontology plugin
+        run: git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/claude-plugins "$RUNNER_TEMP/claude-plugins"
+
+      - name: Allow cloning a private map repo
+        env:
+          ONTOLOGY_MAP_TOKEN: ${{ secrets.ONTOLOGY_MAP_TOKEN }}
+        run: |
+          if [ -n "$ONTOLOGY_MAP_TOKEN" ]; then
+            git config --global url."https://x-access-token:${ONTOLOGY_MAP_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+
+      - name: Sync the map
+        run: node "$RUNNER_TEMP/claude-plugins/plugins/system-ontology/bin/ontology.mjs" sync
+
+      - name: Check the manifest is up to date
+        run: node "$RUNNER_TEMP/claude-plugins/plugins/system-ontology/bin/ontology.mjs" check
+
+      - name: Gate contract changes
+        env:
+          GITHUB_TOKEN: ${{ secrets.ONTOLOGY_TEAMS_TOKEN || secrets.GITHUB_TOKEN }}
+        run: node "$RUNNER_TEMP/claude-plugins/plugins/system-ontology/bin/ontology.mjs" ci --base ${{ github.event.pull_request.base.sha }} --head ${{ github.sha }}
+
+  notify-map:
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tell the map repo the manifest changed
+        env:
+          GH_TOKEN: ${{ secrets.ONTOLOGY_DISPATCH_TOKEN }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git diff --quiet "$BEFORE" "$GITHUB_SHA" -- .ontology/manifest.json; then
+            gh api repos/${{ vars.ONTOLOGY_MAP_REPO }}/dispatches -f event_type=ontology-manifest-changed
+          fi
