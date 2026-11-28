@@ -327,7 +327,7 @@ test('hooks.json registers the PreToolUse guard and keeps SessionStart', () => {
   assert.ok(hooks.SessionStart);
   assert.deepEqual(hooks.PreToolUse, [{
     matcher: 'Edit|Write|MultiEdit|NotebookEdit',
-    hooks: [{ type: 'command', command: 'node "${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs" guard', timeout: 5 }],
+    hooks: [{ type: 'command', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs', 'guard'], timeout: 5 }],
   }]);
 });
 

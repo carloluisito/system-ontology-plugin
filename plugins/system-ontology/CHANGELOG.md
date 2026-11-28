@@ -3,6 +3,14 @@
 All notable changes to this plugin are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- Plugin icon at `.claude-plugin/icon.png`.
+
+### Changed
+- Hooks use the `command` plus `args` form, so Claude Code starts `node` directly instead of parsing a one-line shell command.
+
 ## [0.1.0] - Unreleased
 
 ### Added
