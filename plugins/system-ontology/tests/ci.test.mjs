@@ -437,7 +437,7 @@ test('github template wires triggers, pinned plugin, steps, permissions and disp
     'pull_request_review:',
     'push:',
     'fetch-depth: 0',
-    'git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/claude-plugins',
+    'git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/system-ontology-plugin',
     'ontology.mjs" sync',
     'ontology.mjs" check',
     'ci --base "${{ github.sha }}^1" --head ${{ github.sha }}',
@@ -461,7 +461,7 @@ test('gitlab template runs on merge requests with the pinned plugin and full his
   for (const needle of [
     'merge_request_event',
     'GIT_DEPTH: "0"',
-    'git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/claude-plugins',
+    'git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/system-ontology-plugin',
     'ontology.mjs" sync',
     'ontology.mjs" check',
     'ci --base "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --head "$CI_COMMIT_SHA"',

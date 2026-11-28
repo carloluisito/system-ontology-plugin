@@ -54,7 +54,7 @@ jobs:
           node-version: "20"
 
       - name: Fetch system-ontology plugin
-        run: git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/claude-plugins "$RUNNER_TEMP/claude-plugins"
+        run: git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/system-ontology-plugin "$RUNNER_TEMP/system-ontology-plugin"
 
       # Credentials are scoped to this step through git's environment config, not written to disk.
       - name: Sync the map
@@ -66,16 +66,16 @@ jobs:
             export GIT_CONFIG_KEY_0="url.https://x-access-token:${ONTOLOGY_MAP_TOKEN}@github.com/.insteadOf"
             export GIT_CONFIG_VALUE_0="https://github.com/"
           fi
-          node "$RUNNER_TEMP/claude-plugins/plugins/system-ontology/bin/ontology.mjs" sync
+          node "$RUNNER_TEMP/system-ontology-plugin/plugins/system-ontology/bin/ontology.mjs" sync
 
       - name: Check the manifest is up to date
-        run: node "$RUNNER_TEMP/claude-plugins/plugins/system-ontology/bin/ontology.mjs" check
+        run: node "$RUNNER_TEMP/system-ontology-plugin/plugins/system-ontology/bin/ontology.mjs" check
 
       # github.sha is the PR merge commit; its first parent is the base branch tip the PR was merged into.
       - name: Gate contract changes
         env:
           GITHUB_TOKEN: ${{ secrets.ONTOLOGY_TEAMS_TOKEN || secrets.GITHUB_TOKEN }}
-        run: node "$RUNNER_TEMP/claude-plugins/plugins/system-ontology/bin/ontology.mjs" ci --base "${{ github.sha }}^1" --head ${{ github.sha }}
+        run: node "$RUNNER_TEMP/system-ontology-plugin/plugins/system-ontology/bin/ontology.mjs" ci --base "${{ github.sha }}^1" --head ${{ github.sha }}
 
   notify-map:
     if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)

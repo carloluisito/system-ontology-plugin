@@ -25,7 +25,7 @@
 
 variables:
   GIT_DEPTH: "0"
-  ONTOLOGY_PLUGIN_DIR: /tmp/claude-plugins
+  ONTOLOGY_PLUGIN_DIR: /tmp/system-ontology-plugin
 
 ontology-gate:
   stage: ontology
@@ -33,7 +33,7 @@ ontology-gate:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   script:
-    - git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/claude-plugins "$ONTOLOGY_PLUGIN_DIR"
+    - git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/system-ontology-plugin "$ONTOLOGY_PLUGIN_DIR"
     - |
       if [ -n "$ONTOLOGY_MAP_TOKEN" ]; then
         export GIT_CONFIG_COUNT=1

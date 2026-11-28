@@ -8,8 +8,8 @@ aggregate:
     - if: $CI_PIPELINE_SOURCE == "web"
   resource_group: aggregate
   script:
-    - git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/claude-plugins claude-plugins
-    - node claude-plugins/plugins/system-ontology/bin/ontology.mjs aggregate --map . --write
+    - git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/system-ontology-plugin system-ontology-plugin
+    - node system-ontology-plugin/plugins/system-ontology/bin/ontology.mjs aggregate --map . --write
     - git config user.name "system-ontology[bot]"
     - git config user.email "system-ontology@users.noreply.gitlab.com"
     - git add snapshot.json

@@ -300,7 +300,7 @@ test('template workflow references pinned tag and ONTOLOGY_READ_TOKEN', () => {
   const wf = readFileSync(join(templates, '.github', 'workflows', 'aggregate.yml'), 'utf8');
   assert.match(wf, /system-ontology-v0\.1\.0/);
   assert.match(wf, /--depth 1/);
-  assert.match(wf, /github\.com\/carloluisito\/claude-plugins/);
+  assert.match(wf, /github\.com\/carloluisito\/system-ontology-plugin/);
   assert.match(wf, /GITHUB_TOKEN: \$\{\{ secrets\.ONTOLOGY_READ_TOKEN \}\}/);
   assert.match(wf, /repository_dispatch:\s*\n\s*types: \[ontology-manifest-changed\]/);
   assert.match(wf, /schedule:/);

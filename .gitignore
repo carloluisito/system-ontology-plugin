@@ -1,0 +1,9 @@
+node_modules/
+tmp/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+.superpowers/
+.claude/worktrees/

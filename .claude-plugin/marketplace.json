@@ -1,0 +1,15 @@
+{
+  "name": "system-ontology",
+  "owner": { "name": "carloluisito", "url": "https://github.com/carloluisito" },
+  "description": "Cross-repo system model for Claude Code: blocks breaking or misplaced edits, plans multi-repo changes, and gates PRs on consumer approval.",
+  "plugins": [
+    {
+      "name": "system-ontology",
+      "source": "./plugins/system-ontology",
+      "version": "0.1.0",
+      "description": "Cross-repo system model for agents: blocks breaking or misplaced edits, plans multi-repo changes, and gates PRs on consumer approval.",
+      "author": { "name": "carloluisito", "url": "https://github.com/carloluisito" },
+      "keywords": ["ontology", "multi-repo", "contracts", "api", "hooks", "mcp", "pull-requests"]
+    }
+  ]
+}

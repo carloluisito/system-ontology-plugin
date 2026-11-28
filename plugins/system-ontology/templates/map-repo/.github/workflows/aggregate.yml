@@ -25,12 +25,12 @@ jobs:
           node-version: "20"
 
       - name: Fetch system-ontology plugin
-        run: git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/claude-plugins claude-plugins
+        run: git clone --depth 1 --branch system-ontology-v0.1.0 https://github.com/carloluisito/system-ontology-plugin system-ontology-plugin
 
       - name: Aggregate manifests
         env:
           GITHUB_TOKEN: ${{ secrets.ONTOLOGY_READ_TOKEN }}
-        run: node claude-plugins/plugins/system-ontology/bin/ontology.mjs aggregate --map . --write
+        run: node system-ontology-plugin/plugins/system-ontology/bin/ontology.mjs aggregate --map . --write
 
       - name: Commit snapshot
         run: |

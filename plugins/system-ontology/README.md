@@ -23,8 +23,8 @@ Node 20 or newer and git on `PATH`. No npm dependencies.
 ## Install
 
 ```
-/plugin marketplace add carloluisito/claude-plugins
-/plugin install system-ontology@carloluisito-plugins
+/plugin marketplace add carloluisito/system-ontology-plugin
+/plugin install system-ontology@system-ontology
 ```
 
 The hook, the MCP server and the skills start working in any repo that has `.ontology/config.json`. Repos without one are ignored entirely.
@@ -80,7 +80,7 @@ Copy the template for your host into each service repo. Each template's header l
 - GitHub: `templates/ci/github-ontology.yml` to `.github/workflows/ontology.yml`
 - GitLab: `templates/ci/gitlab-ontology.yml`, pasted into `.gitlab-ci.yml` (add an `ontology` stage)
 
-**The templates clone this plugin at the git tag `system-ontology-v0.1.0`.** That tag must exist on `carloluisito/claude-plugins` before any template works. The map repo's aggregate workflow clones the same tag.
+**The templates clone this plugin at the git tag `system-ontology-v0.1.0`.** That tag must exist on `carloluisito/system-ontology-plugin` before any template works. The map repo's aggregate workflow clones the same tag.
 
 ### Tokens and scopes
 
@@ -214,7 +214,7 @@ The plugin never breaks a session: the hook and the MCP server turn any internal
 ## Uninstall
 
 ```
-/plugin uninstall system-ontology@carloluisito-plugins
+/plugin uninstall system-ontology@system-ontology
 ```
 
 Then delete what the plugin left behind: the cached maps in the plugin data directory (`$CLAUDE_PLUGIN_DATA`, or `plugins/data/system-ontology-*` under your Claude config directory), and `.git/system-ontology/` inside each repo. `.ontology/` in your repos and the map repo are yours and stay; remove the CI templates by hand.

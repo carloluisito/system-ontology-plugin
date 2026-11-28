@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "description": "Cross-repo system model for agents: blocks breaking or misplaced edits, plans multi-repo changes, and gates PRs on consumer approval.",
   "author": { "name": "carloluisito", "url": "https://github.com/carloluisito" },
-  "homepage": "https://github.com/carloluisito/claude-plugins",
-  "repository": "https://github.com/carloluisito/claude-plugins",
+  "homepage": "https://github.com/carloluisito/system-ontology-plugin",
+  "repository": "https://github.com/carloluisito/system-ontology-plugin",
   "license": "MIT",
   "keywords": ["ontology", "multi-repo", "contracts", "api", "hooks", "mcp", "pull-requests"]
 }
