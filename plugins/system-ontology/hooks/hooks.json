@@ -6,7 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs\" sync --hook",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs", "sync", "--hook"],
             "timeout": 10
           }
         ]
@@ -18,7 +19,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs\" guard",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/bin/ontology.mjs", "guard"],
             "timeout": 5
           }
         ]
