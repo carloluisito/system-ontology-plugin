@@ -1,6 +1,6 @@
 # system-ontology
 
-A Claude Code plugin that gives agents a model of a multi-repo system (contracts, consumers, shared libraries, canonical homes, owners). It blocks edits that would break consumers in other repos or that belong in a shared repo, plans cross-repo changes, and gates PRs in CI on consumer approval. Design: `docs/superpowers/specs/2026-11-27-system-ontology-design.md`.
+A Claude Code plugin that gives agents a model of a multi-repo system (contracts, consumers, shared libraries, canonical homes, owners). It blocks edits that would break consumers in other repos or that belong in a shared repo, plans cross-repo changes, and gates PRs in CI on consumer approval.
 
 ## Install
 
